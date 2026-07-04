@@ -7,7 +7,7 @@ are plain functions so they can be used from Python and tested directly.
 import re
 import sqlite3
 
-from .misc import get_data_dir, get_imgt_version
+from .misc import get_data_dir
 from .load import load_latest_version
 
 # Representative tables used to report what a cached database contains.
@@ -114,6 +114,40 @@ def print_status(data_dir=None):
         )
 
 
+def resolve_imgt_version(imgt_version, data_dir=None):
+    """Resolve an IMGT/HLA version, querying the latest release when unspecified.
+
+    An explicit numeric (or dotted, e.g. ``"3.64.0"``) version is normalized and
+    returned. Otherwise (``None`` or ``"Latest"``) the latest release is queried
+    from IMGT. If that query fails -- for example when offline -- the newest
+    already-cached database is used instead of failing.
+
+    :param imgt_version: version string, ``None``, or ``"Latest"``
+    :param data_dir: directory to search for cached databases when offline
+    :return: the resolved numeric version string
+    :raises RuntimeError: if the latest version cannot be queried and nothing is cached
+    """
+    if imgt_version:
+        normalized = imgt_version.replace(".", "")
+        if normalized.isdigit():
+            return normalized
+
+    try:
+        return load_latest_version()
+    except (SystemExit, Exception):  # offline (load_latest_version exits on error)
+        cached = [
+            info["version"]
+            for info in find_cached_databases(data_dir)
+            if info["version"].isdigit()
+        ]
+        if cached:
+            return max(cached, key=int)
+        raise RuntimeError(
+            "Could not query the latest IMGT/HLA version and no database is cached; "
+            "specify a version explicitly or connect to the internet"
+        )
+
+
 def import_database(imgt_version, data_dir=None, gapped=False, nucleotides=True):
     """Build or download the HLAGenie database for a version.
 
@@ -129,7 +163,7 @@ def import_database(imgt_version, data_dir=None, gapped=False, nucleotides=True)
     """
     import hlagenie
 
-    version = get_imgt_version(imgt_version)
+    version = resolve_imgt_version(imgt_version, data_dir)
     print(f"Importing IMGT/HLA {version} ...")
 
     genie = hlagenie.init(version, data_dir=data_dir)

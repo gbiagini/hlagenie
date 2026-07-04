@@ -2,7 +2,7 @@
 import argparse
 import sys
 import hlagenie
-from hlagenie.misc import get_imgt_version
+from hlagenie import manage
 
 
 if __name__ == "__main__":
@@ -57,7 +57,8 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
 
-    imgt_version = get_imgt_version(args.imgt_version)
+    imgt_version = manage.resolve_imgt_version(args.imgt_version, args.data_dir)
+    print(f"Using IMGT/HLA database version {imgt_version}", file=sys.stderr)
 
     if args.gapped:
         genie = hlagenie.init(imgt_version, data_dir=args.data_dir, ungap=False)

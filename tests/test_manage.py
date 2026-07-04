@@ -90,6 +90,36 @@ class TestDatabaseStatus:
         assert "cache directory" in out
 
 
+class TestResolveImgtVersion:
+    def test_numeric_passthrough(self):
+        assert manage.resolve_imgt_version("3640") == "3640"
+
+    def test_dotted_is_normalized(self):
+        assert manage.resolve_imgt_version("3.64.0") == "3640"
+
+    def test_queries_latest_when_unspecified(self, monkeypatch):
+        monkeypatch.setattr(manage, "load_latest_version", lambda: "3700")
+        assert manage.resolve_imgt_version(None) == "3700"
+        assert manage.resolve_imgt_version("Latest") == "3700"
+
+    def test_offline_falls_back_to_newest_cached(self, tmp_path, monkeypatch):
+        def offline():
+            raise SystemExit(1)
+
+        monkeypatch.setattr(manage, "load_latest_version", offline)
+        _make_db(tmp_path / "hlagenie-3610.db", {"protein"})
+        _make_db(tmp_path / "hlagenie-3640.db", {"protein"})
+        assert manage.resolve_imgt_version(None, tmp_path) == "3640"
+
+    def test_offline_without_cache_raises(self, tmp_path, monkeypatch):
+        def offline():
+            raise SystemExit(1)
+
+        monkeypatch.setattr(manage, "load_latest_version", offline)
+        with pytest.raises(RuntimeError):
+            manage.resolve_imgt_version(None, tmp_path)
+
+
 @pytest.mark.network
 class TestImportDatabase:
     def test_import_returns_path(self):

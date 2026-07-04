@@ -236,6 +236,8 @@ Some command-line functions are now available.
 
 Note that the gapped sequences can be retrieved for any of the following by passing the `--gapped` flag.
 
+If you do not pass `-i/--imgt-version`, the command automatically queries and uses the latest IMGT/HLA release (resolved to its numeric version, e.g. `3640`), reporting the version it used. If the latest version cannot be queried (for example, when offline), it falls back to the newest database already cached.
+
 #### Retrieval of specific amino acid positions
 
 Calling `hlagenie` from the command line with an allele name and space-delimited list of positions will allow you to retrieve the amino acid at those positions.
