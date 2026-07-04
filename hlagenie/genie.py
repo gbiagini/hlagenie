@@ -4,10 +4,12 @@
 
 # import necessary modules
 from collections import namedtuple  # for structured position ranges
+from functools import cmp_to_key  # for natural allele sorting
 from . import db  # for database operations
 from . import data_repository as dr  # for data repository operations
 from . import redux  # for two-field allele reduction (ported from py-ard)
 from .load import load_latest_version  # get most updated version of IMGT database
+from .smart_sort import smart_sort_comparator  # for natural allele sorting
 from .configs import config  # for configurations
 
 # Amino-acid position range for a locus, in IMGT numbering.
@@ -426,3 +428,91 @@ class GENIE:
         :return: :class:`PositionRange` for the locus
         """
         return self.positionRanges()[locus]
+
+    def _position_grid(self, locus: str, positions=None, gap: str = "-"):
+        """Build the (alleles, positions, rows) grid for a locus.
+
+        Rows are amino acids per allele at each requested position, using the
+        same mature 1-indexed numbering as :meth:`getAA`. Positions beyond an
+        allele's length are filled with ``gap``.
+        """
+        if locus not in config["loci"]:
+            raise ValueError(
+                f"Unknown locus {locus!r}; expected one of {config['loci']}"
+            )
+
+        alleles = sorted(
+            (a for a in self.seqs if a.split("*")[0] == locus),
+            key=cmp_to_key(smart_sort_comparator),
+        )
+
+        if positions is None:
+            ref_length = len(self.seqs[config["refseq"][locus]])
+            positions = list(range(1, ref_length + 1))
+        elif isinstance(positions, int):
+            positions = [positions]
+        else:
+            positions = list(positions)
+
+        rows = [
+            [
+                self.seqs[allele][p - 1] if 1 <= p <= len(self.seqs[allele]) else gap
+                for p in positions
+            ]
+            for allele in alleles
+        ]
+        return alleles, positions, rows
+
+    def positionTable(self, locus: str, positions=None, gap: str = "-"):
+        """Return a pandas DataFrame of amino acids for every allele of a locus.
+
+        Rows are alleles (natural-sorted), columns are amino-acid positions in
+        the same mature 1-indexed numbering as :meth:`getAA`, and each cell is
+        the residue at that position. Positions beyond a shorter allele are
+        filled with ``gap``. Export with e.g. ``df.to_csv(path)`` or
+        ``df.to_excel(path)``.
+
+        :param locus: HLA locus (e.g. ``"A"``, ``"DRB1"``)
+        :param positions: an iterable (or single int) of positions to include;
+            ``None`` includes every position of the reference mature protein
+        :param gap: fill value for positions an allele does not have
+        :return: ``pandas.DataFrame`` indexed by allele, columns are positions
+        :raises ImportError: if pandas is not installed
+        """
+        try:
+            import pandas as pd
+        except ImportError as e:
+            raise ImportError(
+                "positionTable requires pandas; install it with "
+                "`pip install hlagenie[pandas]` (or `pip install pandas`). "
+                "Use writePositionTable for a CSV export without pandas."
+            ) from e
+
+        alleles, positions, rows = self._position_grid(locus, positions, gap)
+        return pd.DataFrame(rows, index=alleles, columns=positions)
+
+    def writePositionTable(
+        self, locus: str, path, positions=None, delimiter: str = ",", gap: str = "-"
+    ):
+        """Write the amino-acid position table for a locus to a delimited file.
+
+        Same content as :meth:`positionTable`, written with the standard library
+        so no pandas dependency is required. The first column is ``allele`` and
+        the remaining column headers are the position numbers.
+
+        :param locus: HLA locus (e.g. ``"A"``, ``"DRB1"``)
+        :param path: output file path
+        :param positions: positions to include (see :meth:`positionTable`)
+        :param delimiter: field delimiter (``","`` for CSV, ``"\\t"`` for TSV)
+        :param gap: fill value for positions an allele does not have
+        :return: the path written
+        """
+        import csv
+
+        alleles, positions, rows = self._position_grid(locus, positions, gap)
+        with open(path, "w", newline="") as handle:
+            writer = csv.writer(handle, delimiter=delimiter)
+            writer.writerow(["allele"] + [str(p) for p in positions])
+            for allele, row in zip(alleles, rows):
+                writer.writerow([allele] + row)
+        return path

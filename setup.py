@@ -29,6 +29,10 @@ setup(
         "scripts/hlagenie-match",
     ],
     install_requires=requirements,
+    extras_require={
+        # optional: enables GENIE.positionTable() to return a pandas DataFrame
+        "pandas": ["pandas>=1.0"],
+    },
     license="LGPL 3.0",
     zip_safe=False,
     keywords="hlagenie",

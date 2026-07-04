@@ -21,6 +21,7 @@ Heavily inspired by and dependent on the fantastic [pyARD](https://www.github.co
     - [Count the number of amino acid mismatches between donor and recipient at a given position given the alleles](#count-the-number-of-amino-acid-mismatches-between-donor-and-recipient-at-a-given-position-given-the-alleles)
     - [Get the antigen recognition domain sequence of an allele](#get-the-antigen-recognition-domain-sequence-of-an-allele)
     - [Get the extracellular domain sequence of an allele](#get-the-extracellular-domain-sequence-of-an-allele)
+    - [Build a per-position amino acid table for a locus](#build-a-per-position-amino-acid-table-for-a-locus)
   - [Using `hlagenie` from the command line](#using-hlagenie-from-the-command-line)
     - [Retrieval of specific amino acid positions](#retrieval-of-specific-amino-acid-positions)
     - [Retrieval of ARD sequence](#retrieval-of-ard-sequence)
@@ -167,6 +168,28 @@ The `getXRD` function takes as input an allele name and returns the extracellula
 ```python
 genie.getXRD("A*01:01")
 ```
+
+#### Build a per-position amino acid table for a locus
+
+The `positionTable` function returns a table (a `pandas` DataFrame) of amino acids for every allele of a locus. The rows are alleles and the columns are amino acid positions, using the same mature 1-indexed numbering as `getAA`. This makes it easy to inspect or export the residues at each position.
+
+```python
+df = genie.positionTable("A")            # every allele, every position
+df = genie.positionTable("A", positions=[9, 44, 45, 116, 156])  # only these positions
+df = genie.positionTable("A", positions=45)  # a single position
+
+df.to_csv("A_positions.csv")   # export to a spreadsheet
+df.to_excel("A_positions.xlsx")
+```
+
+`pandas` is an optional dependency; install it with `pip install hlagenie[pandas]` (or `pip install pandas`). If you would rather not use `pandas`, `writePositionTable` writes the same content directly to a delimited file using only the standard library:
+
+```python
+genie.writePositionTable("A", "A_positions.csv", positions=[44, 45])
+genie.writePositionTable("A", "A_positions.tsv", delimiter="\t")
+```
+
+Positions an allele does not have (for example beyond the length of a shorter sequence) are filled with `-` by default; pass `gap=...` to change the fill value.
 
 ### Using `hlagenie` from the command line
 
