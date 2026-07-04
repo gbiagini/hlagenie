@@ -1,4 +1,3 @@
-import pytest
 import hlagenie
 
 # create an object for testing

@@ -16,6 +16,7 @@ LOCUS_REPRESENTATIVES = [
     ("A*02:01", 341, "GSHSMRYFFT", 183, 275, "G", "F"),
     ("B*07:02", 338, "GSHSMRYFYT", 183, 275, "G", "Y"),
     ("C*01:02", 342, "CSHSMKYFFT", 183, 275, "C", "F"),
+    ("DRA*01:01", 229, "IKEEHVIIQA", 85, 179, "I", "Q"),
     ("DRB1*01:01", 237, "GDTRPRFLWQ", 95, 189, "G", "W"),
     ("DRB3*01:01", 237, "GDTRPRFLEL", 95, 189, "G", "E"),
     ("DRB4*01:01", 237, "GDTQPRFLEQ", 95, 189, "G", "E"),
@@ -173,9 +174,9 @@ class TestSequenceDictionaries:
             assert seq[:10] == first_ten
 
     def test_dictionary_sizes(self, genie):
-        assert len(genie.seqs) == 26764
-        assert len(genie.full_seqs) == 26764
-        assert len(genie.nuc_seqs) == 43036
+        assert len(genie.seqs) == 26784
+        assert len(genie.full_seqs) == 26784
+        assert len(genie.nuc_seqs) == 43165
 
     def test_full_seq_contains_leader(self, genie):
         # The full sequence includes the leader peptide, so it is longer than
@@ -189,6 +190,7 @@ class TestListFunctions:
         ("A", 3090, 2150, 10),
         ("B", 3785, 2717, 23),
         ("C", 3127, 1876, 84),
+        ("DRA", 19, 1, 0),
         ("DRB1", 356, 2204, 5),
         ("DRB3", 86, 356, 1),
         ("DRB4", 36, 159, 0),
