@@ -23,6 +23,7 @@ Heavily inspired by and dependent on the fantastic [pyARD](https://www.github.co
     - [Get the extracellular domain sequence of an allele](#get-the-extracellular-domain-sequence-of-an-allele)
     - [Build a per-position amino acid table for a locus](#build-a-per-position-amino-acid-table-for-a-locus)
     - [Number positions by a custom reference allele](#number-positions-by-a-custom-reference-allele)
+    - [Assign Bw4/Bw6/Aw4/Aw6 and KIR C1/C2 groups](#assign-bw4bw6aw4aw6-and-kir-c1c2-groups)
   - [Using `hlagenie` from the command line](#using-hlagenie-from-the-command-line)
     - [Retrieval of specific amino acid positions](#retrieval-of-specific-amino-acid-positions)
     - [Retrieval of ARD sequence](#retrieval-of-ard-sequence)
@@ -208,6 +209,21 @@ df = genie.referenceTable("A", "A*02:01", positions=[44, 45, 116])
 ```
 
 If you choose an *extended* allele (one with residues at positions the standard reference lacks) as the reference, those positions become deletions in the alleles that are missing them, exactly as expected. Change the markers with `deletion=...` and `unsequenced=...`, and export as before with `df.to_csv(...)` or, without pandas, `genie.writeReferenceTable("A", "A*02:01", "table.csv")`.
+
+#### Assign Bw4/Bw6/Aw4/Aw6 and KIR C1/C2 groups
+
+The `kirLigand` function assigns the serological/KIR-ligand group of an HLA-A, -B, or -C allele from the residues at positions 76, 77, 80, 82, and 83, following Osoegawa et al. (2022). HLA-A alleles with a Bw4/Bw6 motif are reported as Aw4/Aw6, and Bw-negative HLA-B alleles (B\*46:01, B\*73:01) are reported by their C1 epitope.
+
+```python
+genie.kirLigand("B*51:01")   # "Bw4"
+genie.kirLigand("B*50:01")   # "Bw6"
+genie.kirLigand("A*23:01")   # "Aw4"
+genie.kirLigand("A*02:01")   # "Aw6"
+genie.kirLigand("C*01:02")   # "C1"
+genie.kirLigand("C*02:02")   # "C2"
+```
+
+The result is one of `Bw4`, `Bw6`, `Aw4`, `Aw6`, `C1`, `C2`, `Negative`, `Uncertain`, or `Unknown` (when a key residue is not sequenced).
 
 ### Using `hlagenie` from the command line
 

@@ -9,6 +9,7 @@ from . import db  # for database operations
 from . import data_repository as dr  # for data repository operations
 from . import redux  # for two-field allele reduction (ported from py-ard)
 from . import alignment  # for text alignments (deletion vs unsequenced)
+from . import kir  # for Bw4/Bw6/Aw4/Aw6 and KIR C1/C2 assignment
 from .load import load_latest_version  # get most updated version of IMGT database
 from .misc import regex_gen, coordinate  # for locating the mature-start column
 from .smart_sort import smart_sort_comparator  # for natural allele sorting
@@ -343,6 +344,44 @@ class GENIE:
 
         # get the ARD sequence
         return self.seqs[allele][: self.xrds[locus]]
+
+    def kirLigand(self, allele: str):
+        """Assign the Bw4/Bw6/Aw4/Aw6 or KIR C1/C2 group of an allele.
+
+        Classification follows Osoegawa et al. (2022) from the residues at
+        positions 76, 77, 80, 82 and 83. HLA-A alleles with a Bw4/Bw6 motif are
+        reported as Aw4/Aw6; Bw-negative HLA-B alleles (B*46:01, B*73:01) are
+        reported as their C1 epitope.
+
+        :param allele: HLA-A, -B, or -C allele
+        :return: one of "Bw4", "Bw6", "Aw4", "Aw6", "C1", "C2", "Negative",
+            "Uncertain", or "Unknown" (if the key residues are not sequenced)
+        :raises ValueError: if the allele is not an HLA-A, -B, or -C allele
+        """
+        allele = self._reduce(allele)
+        locus = allele.split("*")[0]
+        if locus not in ("A", "B", "C"):
+            raise ValueError(
+                "KIR ligand groups are only defined for HLA-A, -B, and -C alleles"
+            )
+
+        residues = {}
+        for position in (76, 77, 80, 82, 83):
+            try:
+                residues[position] = self.getAA(allele, position)
+            except (KeyError, IndexError):
+                return "Unknown"
+        if any(residue == "-" for residue in residues.values()):
+            return "Unknown"  # a key residue was not sequenced
+
+        return kir.assign(
+            locus,
+            residues[76],
+            residues[77],
+            residues[80],
+            residues[82],
+            residues[83],
+        )
 
     def listIncompletes(self, locus: str, seqtype: str = "prot"):
         """
