@@ -68,6 +68,9 @@ def parse_prot_alignment(text: str):
             if name not in present:
                 columns[name].extend(UNSEQUENCED * width)
 
+    if not order:
+        raise ValueError("no alignment blocks found in protein alignment text")
+
     reference_id = order[0]
     reference = columns[reference_id]
     # resolve '-' (identical to reference) to the reference's residue
@@ -80,21 +83,40 @@ def parse_prot_alignment(text: str):
     return reference_id, resolved
 
 
-def load_protein_alignment(imgt_version: str, locus: str):
-    """Download and parse the ``*_prot.txt`` alignment for a locus.
-
-    Every classical locus (including DRB3/DRB4/DRB5 individually) has its own
-    text alignment file.
-
-    :param imgt_version: IMGT/HLA database version
-    :param locus: HLA locus
-    :return: ``(reference_id, {allele_id: aligned_string})`` (see
-        :func:`parse_prot_alignment`)
-    """
-    url = f"{IMGT_HLA_URL}/{imgt_version}/alignments/{locus}_prot.txt"
+def _download_alignment(imgt_version: str, name: str):
+    """Fetch a ``<name>_prot.txt`` alignment, or ``None`` if it does not exist."""
+    url = f"{IMGT_HLA_URL}/{imgt_version}/alignments/{name}_prot.txt"
     try:
         response = requests.get(url, timeout=15)
     except URLError as e:
         print(f"Error downloading {url}", e, file=sys.stderr)
         sys.exit(1)
-    return parse_prot_alignment(response.text)
+    if response.status_code != 200:
+        return None
+    return response.text
+
+
+def load_protein_alignment(imgt_version: str, locus: str):
+    """Download and parse the ``*_prot.txt`` alignment for a locus.
+
+    Recent IMGT/HLA releases give every classical locus (including DRB3/DRB4/
+    DRB5 individually) its own text alignment file. Older releases instead ship
+    a single combined ``DRB_prot.txt`` for all DRB loci; when the per-locus file
+    is absent we fall back to that combined alignment (each call site filters to
+    the locus it needs).
+
+    :param imgt_version: IMGT/HLA database version
+    :param locus: HLA locus
+    :return: ``(reference_id, {allele_id: aligned_string})`` (see
+        :func:`parse_prot_alignment`)
+    :raises FileNotFoundError: if no protein alignment is available
+    """
+    text = _download_alignment(imgt_version, locus)
+    if text is None and locus.startswith("DRB"):
+        text = _download_alignment(imgt_version, "DRB")
+    if text is None:
+        raise FileNotFoundError(
+            f"No protein alignment for locus {locus!r} at IMGT/HLA "
+            f"version {imgt_version}"
+        )
+    return parse_prot_alignment(text)
