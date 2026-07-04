@@ -40,6 +40,21 @@ def main():
         help="Skip building the nucleotide tables",
     )
 
+    prune_parser = subparsers.add_parser(
+        "prune", help="Remove superseded databases, keeping the newest versions"
+    )
+    prune_parser.add_argument(
+        "--keep",
+        type=int,
+        default=1,
+        help="Number of newest versions to keep (default: 1)",
+    )
+    prune_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would be removed without deleting anything",
+    )
+
     args = parser.parse_args()
 
     if args.command == "status":
@@ -51,6 +66,16 @@ def main():
             gapped=args.gapped,
             nucleotides=args.nucleotides,
         )
+    elif args.command == "prune":
+        removed = manage.prune_databases(
+            args.data_dir, keep=args.keep, dry_run=args.dry_run
+        )
+        if not removed:
+            print("Nothing to prune.")
+        else:
+            verb = "Would remove" if args.dry_run else "Removed"
+            for path in removed:
+                print(f"{verb} {path}")
 
 
 if __name__ == "__main__":

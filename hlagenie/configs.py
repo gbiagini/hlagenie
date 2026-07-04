@@ -2,7 +2,6 @@
 
 config = {}
 
-config["imgt_version"] = "Latest"
 config["DEFAULT_CACHE_SIZE"] = 1000
 config["loci"] = [
     "A",

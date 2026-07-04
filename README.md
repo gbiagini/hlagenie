@@ -342,7 +342,15 @@ hlagenie-db import 3640
 hlagenie-db import Latest --gapped
 ```
 
-Both commands accept `-d/--data-dir` to operate on a directory other than the default cache.
+`hlagenie-db prune` removes superseded databases as newer IMGT/HLA releases accumulate, keeping the newest version by default. Use `--keep N` to keep the newest `N` versions, and `--dry-run` to preview what would be removed.
+
+```bash
+hlagenie-db prune --dry-run    # show what would be removed
+hlagenie-db prune              # keep only the newest version
+hlagenie-db prune --keep 2     # keep the two newest versions
+```
+
+All of these commands accept `-d/--data-dir` to operate on a directory other than the default cache.
 
 ## Feature requests
 

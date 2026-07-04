@@ -114,6 +114,35 @@ def print_status(data_dir=None):
         )
 
 
+def prune_databases(data_dir=None, keep=1, dry_run=False):
+    """Remove superseded cached databases, keeping the newest ``keep`` versions.
+
+    Databases for the newest ``keep`` numeric versions (and their imputed
+    variants) are retained; older ones are deleted. Non-numeric or user-specified
+    databases are left untouched.
+
+    :param data_dir: directory to prune (defaults to the cache)
+    :param keep: number of newest versions to keep (default 1)
+    :param dry_run: if True, report what would be removed without deleting
+    :return: list of paths removed (or that would be removed)
+    """
+    databases = find_cached_databases(data_dir)
+    versions = sorted(
+        {info["version"] for info in databases if info["version"].isdigit()},
+        key=int,
+        reverse=True,
+    )
+    keep_versions = set(versions[:keep])
+
+    removed = []
+    for info in databases:
+        if info["version"].isdigit() and info["version"] not in keep_versions:
+            removed.append(info["path"])
+            if not dry_run:
+                info["path"].unlink()
+    return removed
+
+
 def resolve_imgt_version(imgt_version, data_dir=None):
     """Resolve an IMGT/HLA version, querying the latest release when unspecified.
 

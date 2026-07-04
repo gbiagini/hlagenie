@@ -120,6 +120,41 @@ class TestResolveImgtVersion:
             manage.resolve_imgt_version(None, tmp_path)
 
 
+class TestPruneDatabases:
+    def _seed(self, tmp_path, versions):
+        for version in versions:
+            _make_db(tmp_path / f"hlagenie-{version}.db", {"protein"})
+
+    def test_keeps_newest_removes_older(self, tmp_path):
+        self._seed(tmp_path, ["3600", "3610", "3640"])
+        removed = manage.prune_databases(tmp_path, keep=1)
+        assert {p.name for p in removed} == {"hlagenie-3600.db", "hlagenie-3610.db"}
+        assert (tmp_path / "hlagenie-3640.db").exists()
+        assert not (tmp_path / "hlagenie-3600.db").exists()
+
+    def test_keep_n(self, tmp_path):
+        self._seed(tmp_path, ["3600", "3610", "3640"])
+        removed = manage.prune_databases(tmp_path, keep=2)
+        assert {p.name for p in removed} == {"hlagenie-3600.db"}
+
+    def test_dry_run_removes_nothing(self, tmp_path):
+        self._seed(tmp_path, ["3600", "3640"])
+        removed = manage.prune_databases(tmp_path, keep=1, dry_run=True)
+        assert {p.name for p in removed} == {"hlagenie-3600.db"}
+        assert (tmp_path / "hlagenie-3600.db").exists()  # not actually deleted
+
+    def test_nothing_to_prune(self, tmp_path):
+        self._seed(tmp_path, ["3640"])
+        assert manage.prune_databases(tmp_path, keep=1) == []
+
+    def test_imputed_variant_pruned_with_old_version(self, tmp_path):
+        self._seed(tmp_path, ["3600", "3640"])
+        _make_db(tmp_path / "hlagenie-3600-imputed-nearest.db", {"protein"})
+        removed = {p.name for p in manage.prune_databases(tmp_path, keep=1)}
+        assert removed == {"hlagenie-3600.db", "hlagenie-3600-imputed-nearest.db"}
+        assert (tmp_path / "hlagenie-3640.db").exists()
+
+
 @pytest.mark.network
 class TestImportDatabase:
     def test_import_returns_path(self):
