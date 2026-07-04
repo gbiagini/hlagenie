@@ -33,6 +33,7 @@ Heavily inspired by and dependent on the fantastic [pyARD](https://www.github.co
     - [Checking if positions are mismatched between two alleles](#checking-if-positions-are-mismatched-between-two-alleles)
     - [Counting mismatches between donor and recipient given two sets of alleles](#counting-mismatches-between-donor-and-recipient-given-two-sets-of-alleles)
     - [Managing the local databases](#managing-the-local-databases)
+  - [Using `hlagenie` from R](#using-hlagenie-from-r)
 - [Feature requests](#feature-requests)
 - [Contributing](#contributing)
 
@@ -369,6 +370,24 @@ hlagenie-db prune --keep 2     # keep the two newest versions
 ```
 
 All of these commands accept `-d/--data-dir` to operate on a directory other than the default cache.
+
+### Using `hlagenie` from R
+
+An R interface, `hlagenieR`, lives in the [`hlagenieR/`](hlagenieR) subdirectory. It is a thin wrapper that calls this Python package through [reticulate](https://rstudio.github.io/reticulate/), so R users get the same results without a separate implementation.
+
+```r
+# install.packages("remotes")
+remotes::install_github("gbiagini/hlagenie", subdir = "hlagenieR")
+
+library(hlagenieR)
+install_hlagenie()             # one-time: install the Python package for reticulate
+
+g <- genie("3640")
+get_aa(g, "A*01:01", 44)
+serotype(g, c("A*01:01", "A*02:01"))   # HATS record as a data frame
+```
+
+See [`hlagenieR/README.md`](hlagenieR/README.md) for details.
 
 ## Feature requests
 
