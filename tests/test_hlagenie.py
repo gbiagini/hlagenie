@@ -2,7 +2,7 @@ import pytest
 import hlagenie
 
 # create an object for testing
-aa_mm = hlagenie.init("3510")
+aa_mm = hlagenie.init("3640")
 
 # set known alleles for testing
 allele1 = "A*02:01"

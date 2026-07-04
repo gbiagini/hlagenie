@@ -12,7 +12,7 @@ import pytest
 from hlagenie import redux
 
 # Pinned to match the rest of the golden-master suite (see conftest.IMGT_VERSION).
-IMGT_VERSION = "3510"
+IMGT_VERSION = "3640"
 
 
 class TestFieldHelpers:

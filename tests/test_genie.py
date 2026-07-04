@@ -1,6 +1,6 @@
 """Characterization tests for the hlagenie.genie.GENIE public API.
 
-Every golden value is pinned to IMGT/HLA version 3510 (see conftest.IMGT_VERSION).
+Every golden value is pinned to IMGT/HLA version 3640 (see conftest.IMGT_VERSION).
 The first run downloads MSF files and builds the SQLite cache; subsequent runs
 are offline and fast. Marked ``network`` for that reason.
 """
@@ -173,9 +173,9 @@ class TestSequenceDictionaries:
             assert seq[:10] == first_ten
 
     def test_dictionary_sizes(self, genie):
-        assert len(genie.seqs) == 21875
-        assert len(genie.full_seqs) == 21875
-        assert len(genie.nuc_seqs) == 34714
+        assert len(genie.seqs) == 26764
+        assert len(genie.full_seqs) == 26764
+        assert len(genie.nuc_seqs) == 43036
 
     def test_full_seq_contains_leader(self, genie):
         # The full sequence includes the leader peptide, so it is longer than
@@ -184,19 +184,19 @@ class TestSequenceDictionaries:
 
 
 class TestListFunctions:
-    # (locus, completes, incompletes, extendeds) for protein sequences, v3510.
+    # (locus, completes, incompletes, extendeds) for protein sequences, v3640.
     LOCUS_COUNTS = [
-        ("A", 2164, 2248, 7),
-        ("B", 2606, 2840, 15),
-        ("C", 2258, 1918, 58),
-        ("DRB1", 244, 1983, 4),
-        ("DRB3", 17, 320, 1),
-        ("DRB4", 5, 140, 0),
-        ("DRB5", 6, 137, 0),
-        ("DQA1", 67, 195, 0),
-        ("DQB1", 348, 1123, 36),
-        ("DPA1", 94, 142, 2),
-        ("DPB1", 317, 1007, 4),
+        ("A", 3090, 2150, 10),
+        ("B", 3785, 2717, 23),
+        ("C", 3127, 1876, 84),
+        ("DRB1", 356, 2204, 5),
+        ("DRB3", 86, 356, 1),
+        ("DRB4", 36, 159, 0),
+        ("DRB5", 26, 151, 0),
+        ("DQA1", 155, 343, 1),
+        ("DQB1", 590, 1197, 60),
+        ("DPA1", 212, 193, 2),
+        ("DPB1", 645, 1092, 6),
     ]
 
     @pytest.mark.parametrize("locus,completes,incompletes,extendeds", LOCUS_COUNTS)
@@ -217,8 +217,8 @@ class TestListFunctions:
 class TestGappedConfiguration:
     def test_gapped_domain_ends_differ_from_ungapped(self, genie_gapped):
         # Gapped domain boundaries include alignment gaps, so they are longer.
-        assert genie_gapped.ards["A"] == 202
-        assert genie_gapped.xrds["A"] == 295
+        assert genie_gapped.ards["A"] == 211
+        assert genie_gapped.xrds["A"] == 304
 
     def test_gapped_ard_is_at_least_ungapped(self, genie, genie_gapped):
         for locus in genie.ards:

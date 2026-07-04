@@ -1,7 +1,7 @@
 """Characterization tests for hlagenie.data_repository table generation.
 
 These exercise the ARD/XRD boundary tables and the sequence dictionaries that
-``GENIE.__init__`` builds. Pinned to IMGT/HLA version 3510 and marked ``network``.
+``GENIE.__init__`` builds. Pinned to IMGT/HLA version 3640 and marked ``network``.
 """
 
 import pytest
@@ -20,12 +20,12 @@ UNGAPPED_XRD_ENDS = {
     "DRB5": 189, "DQA1": 182, "DQB1": 189, "DPA1": 179, "DPB1": 187,
 }
 GAPPED_ARD_ENDS = {
-    "A": 202, "B": 211, "C": 211, "DRB1": 98, "DRB3": 98, "DRB4": 98,
-    "DRB5": 98, "DQA1": 88, "DQB1": 95, "DPA1": 86, "DPB1": 101,
+    "A": 211, "B": 210, "C": 219, "DRB1": 98, "DRB3": 98, "DRB4": 98,
+    "DRB5": 98, "DQA1": 89, "DQB1": 96, "DPA1": 86, "DPB1": 107,
 }
 GAPPED_XRD_ENDS = {
-    "A": 295, "B": 303, "C": 303, "DRB1": 192, "DRB3": 192, "DRB4": 192,
-    "DRB5": 192, "DQA1": 182, "DQB1": 192, "DPA1": 180, "DPB1": 196,
+    "A": 304, "B": 302, "C": 312, "DRB1": 192, "DRB3": 192, "DRB4": 192,
+    "DRB5": 192, "DQA1": 183, "DQB1": 193, "DPA1": 180, "DPB1": 202,
 }
 
 
@@ -64,4 +64,4 @@ class TestSetDbVersion:
     def test_returns_existing_version(self, genie):
         # The version was stamped during init; re-stamping is a no-op that
         # returns the stored value.
-        assert dr.set_db_version(genie.db_connection, "3510") == 3510
+        assert dr.set_db_version(genie.db_connection, "3640") == 3640

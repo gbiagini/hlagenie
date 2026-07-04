@@ -64,7 +64,7 @@ Initialize `GENIE` object with a version of the IMGT/HLA database.
 ```python
 import hlagenie
 
-genie = hlagenie.init("3510")
+genie = hlagenie.init("3640")
 ```
 
 The default behavior is to use ungapped sequences for HLA alleles. If you would prefer the alleles to maintain the gaps that exist in the sequence alignment, pass `ungap = False` to the `init` function.
@@ -72,7 +72,7 @@ The default behavior is to use ungapped sequences for HLA alleles. If you would 
 ```python
 import hlagenie
 
-genie = hlagenie.init("3510", ungap = False)
+genie = hlagenie.init("3640", ungap = False)
 ```
 
 The first time an object is instantiated with a given IMGT/HLA database version, the package will download the appropriate MSF files from the IMGT/HLA GitHub repository and create a SQLite database in the `/tmp` folder.
