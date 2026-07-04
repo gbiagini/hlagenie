@@ -23,6 +23,7 @@ setup(
     packages=[
         "hlagenie",
     ],
+    package_data={"hlagenie": ["data/serotype/*.json"]},
     provides=["hlagenie"],
     scripts=[
         "scripts/hlagenie",

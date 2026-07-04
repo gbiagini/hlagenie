@@ -10,6 +10,7 @@ from . import data_repository as dr  # for data repository operations
 from . import redux  # for two-field allele reduction (ported from py-ard)
 from . import alignment  # for text alignments (deletion vs unsequenced)
 from . import kir  # for Bw4/Bw6/Aw4/Aw6 and KIR C1/C2 assignment
+from . import serotype as serotype_module  # for HATS serological assignment
 from .load import load_latest_version  # get most updated version of IMGT database
 from .misc import regex_gen, coordinate  # for locating the mature-start column
 from .smart_sort import smart_sort_comparator  # for natural allele sorting
@@ -58,6 +59,9 @@ class GENIE:
 
         # per-locus text alignments for re-referencing, parsed lazily on first use
         self._referenced_alignments = {}
+
+        # per-locus HATS-frame linear sequences for serotyping, built lazily
+        self._serotype_alignments = {}
 
         # if database version is "Latest", get the latest version
         if imgt_version == "Latest":
@@ -382,6 +386,89 @@ class GENIE:
             residues[82],
             residues[83],
         )
+
+    def _reduce_full(self, allele: str) -> str:
+        """Reduce an allele to two fields, including two-field P-not-G names.
+
+        Unlike :meth:`_reduce`, this also resolves two-field P-not-G alleles
+        (e.g. ``A*01:335`` -> ``A*01:01``), so serotyping matches HATS on the
+        ARS-identical representative.
+        """
+        if self._valid_alleles is None:
+            self._valid_alleles, self._p_not_g = dr.generate_nomenclature(
+                self.db_connection, self.imgt_version
+            )
+        return redux.reduce_to_two_field(allele, self._valid_alleles, self._p_not_g)
+
+    def _serotype_residues(self, locus: str):
+        """Return {two-field allele: HATS-frame mature sequence} for a locus.
+
+        HATS numbers by each allele's own linear sequence, so this reconstructs
+        the mature sequence from the text alignment with deletions removed (but
+        unsequenced positions kept), matching HATS's numbering. Built lazily and
+        cached per locus.
+        """
+        if locus not in self._serotype_alignments:
+            _ref_id, parsed = alignment.load_protein_alignment(
+                self.imgt_version, locus
+            )
+
+            default_two = config["refseq"][locus]
+            default_seq = parsed.get(config["refseq_full"][locus])
+            if default_seq is None:
+                default_seq = next(
+                    seq
+                    for fid, seq in parsed.items()
+                    if self._reduce_full(fid) == default_two
+                )
+            residue_cols = [i for i, c in enumerate(default_seq) if c.isalpha()]
+            ungapped = "".join(default_seq[i] for i in residue_cols)
+            leader = coordinate(ungapped, regex_gen(config["first_ten"][default_two]))
+            mature_start_col = residue_cols[leader]
+
+            linear = {}
+            for full_id, seq in parsed.items():
+                if full_id.split("*")[0] != locus:
+                    continue
+                reduced = self._reduce_full(full_id)
+                if reduced not in linear:
+                    # deletions ('.') are removed; unsequenced ('*') kept in place
+                    linear[reduced] = "".join(
+                        c for c in seq[mature_start_col:] if c != "."
+                    )
+            self._serotype_alignments[locus] = linear
+        return self._serotype_alignments[locus]
+
+    def serotype(self, allele: str):
+        """Assign the serological specificity of an allele (HATS).
+
+        Returns a :class:`hlagenie.serotype.Serotype` with the antigen, its
+        qualifier (``F``/``S``/``I``/``U``), the broad/split/associated antigen
+        names, and (for INCOMPLETE) the mismatch detail. Ported from HATS
+        (Osoegawa et al.).
+
+        :param allele: HLA allele
+        :return: a :class:`Serotype`
+        :raises ValueError: if the locus has no serological definitions
+        """
+        reduced = self._reduce_full(allele)
+        locus = reduced.split("*")[0]
+        try:
+            definitions = serotype_module.load_definitions(locus)
+        except FileNotFoundError:
+            raise ValueError(
+                f"No serological definitions for locus {locus!r}"
+            )
+
+        sequence = self._serotype_residues(locus).get(reduced)
+        if sequence is None:
+            return serotype_module.UNASSIGNED
+
+        residues = {
+            position: (sequence[position - 1] if 1 <= position <= len(sequence) else None)
+            for position in definitions["positions"]
+        }
+        return serotype_module.assign(locus, residues)
 
     def listIncompletes(self, locus: str, seqtype: str = "prot"):
         """

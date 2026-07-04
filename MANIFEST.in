@@ -2,6 +2,7 @@
 include LICENSE
 include README.md
 include hlagenie/*.csv
+include hlagenie/data/serotype/*.json
 include requirements.txt
 include requirements-tests.txt
 

@@ -24,6 +24,7 @@ Heavily inspired by and dependent on the fantastic [pyARD](https://www.github.co
     - [Build a per-position amino acid table for a locus](#build-a-per-position-amino-acid-table-for-a-locus)
     - [Number positions by a custom reference allele](#number-positions-by-a-custom-reference-allele)
     - [Assign Bw4/Bw6/Aw4/Aw6 and KIR C1/C2 groups](#assign-bw4bw6aw4aw6-and-kir-c1c2-groups)
+    - [Assign a serological specificity (HATS)](#assign-a-serological-specificity-hats)
   - [Using `hlagenie` from the command line](#using-hlagenie-from-the-command-line)
     - [Retrieval of specific amino acid positions](#retrieval-of-specific-amino-acid-positions)
     - [Retrieval of ARD sequence](#retrieval-of-ard-sequence)
@@ -224,6 +225,22 @@ genie.kirLigand("C*02:02")   # "C2"
 ```
 
 The result is one of `Bw4`, `Bw6`, `Aw4`, `Aw6`, `C1`, `C2`, `Negative`, `Uncertain`, or `Unknown` (when a key residue is not sequenced).
+
+#### Assign a serological specificity (HATS)
+
+The `serotype` function assigns the serological specificity of an allele, following the [HATS](https://github.com/kosoegawa/HATS) strategy (Osoegawa et al.). It compares the allele's residues at each antigen's Determining Epitope Positions to the shipped antigen definitions and returns the antigen, a qualifier, the broad/split/associated antigen names, and (for an incomplete match) the mismatch detail.
+
+```python
+result = genie.serotype("A*01:01")
+result.antigen      # "A1"
+result.qualifier    # "F"  (F=full, S=serotype, I=incomplete, U=unassigned)
+result.broad        # "A1"
+
+genie.serotype("A*02:01").antigen   # "A0201"
+genie.serotype("B*07:02").broad     # "B7"
+```
+
+The antigen definitions live in `hlagenie/data/serotype/` and are regenerated from HATS per IMGT/HLA release.
 
 ### Using `hlagenie` from the command line
 
