@@ -1,6 +1,7 @@
 import sqlite3  # for database operations
 import pathlib  # for path manipulation
 from .misc import get_default_db_directory  # for getting default database directory
+from . import prebuilt  # for downloading prebuilt databases
 from hlagenie.configs import config  # configurations
 
 
@@ -35,9 +36,17 @@ def create_db_connection(data_dir, imgt_version, imputed, imputation_method):
     if not pathlib.Path(data_dir).exists():
         pathlib.Path(data_dir).mkdir(parents=True, exist_ok=True)
 
-    # Create the database file and alert user
+    # If the database isn't cached yet, try to download a prebuilt one; fall back
+    # to building it locally when no asset is available. Imputed databases are
+    # user-specific and are never published, so they are always built.
     if not pathlib.Path(db_filename).exists():
-        print(f"Creating database file {db_filename} as cache")
+        downloaded = False
+        if not imputed:
+            downloaded = prebuilt.download_prebuilt_db(imgt_version, db_filename)
+        if downloaded:
+            print(f"Downloaded prebuilt database {db_filename} as cache")
+        else:
+            print(f"Creating database file {db_filename} as cache")
 
     # Open the database connection
     file_uri = f"file:{db_filename}"

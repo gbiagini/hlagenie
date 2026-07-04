@@ -1,8 +1,33 @@
 # adapted from py-ard (github.com/nmdp-bioinformatics/py-ard)
 
+import os  # for environment variables
+import sys  # for platform detection
 import pathlib  # for path manipulation
-import tempfile  # for temporary directory access
 from .load import load_latest_version  # to get latest IMGTHLA database version
+
+
+# determine the persistent per-user cache directory for HLAGenie databases
+def get_cache_dir():
+    """Return the persistent per-user cache directory for HLAGenie databases.
+
+    Unlike a temporary directory, this survives reboots so a downloaded or built
+    database is only fetched once. The location can be overridden with the
+    ``HLAGENIE_CACHE_DIR`` environment variable.
+    """
+    override = os.environ.get("HLAGENIE_CACHE_DIR")
+    if override:
+        return pathlib.Path(override)
+
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or str(
+            pathlib.Path.home() / "AppData" / "Local"
+        )
+    elif sys.platform == "darwin":
+        base = str(pathlib.Path.home() / "Library" / "Caches")
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or str(pathlib.Path.home() / ".cache")
+
+    return pathlib.Path(base) / "hlagenie"
 
 
 # manipulate input of imgt_version
@@ -23,9 +48,9 @@ def get_data_dir(data_dir=None):
         if not path.exists() or not path.is_dir():
             raise RuntimeError(f"{data_dir} is not a valid directory")
         data_dir = path
-    # use default directory in /tmp if none specified
+    # use the persistent cache directory if none specified
     else:
-        data_dir = pathlib.Path(tempfile.gettempdir()) / "hlagenie"
+        data_dir = get_cache_dir()
     return data_dir
 
 
@@ -66,7 +91,7 @@ def find_gaps(sequence: str):
 
 # get default database directory
 def get_default_db_directory():
-    return pathlib.Path(tempfile.gettempdir()) / "hlagenie"
+    return get_cache_dir()
 
 
 def regex_gen(first_ten: str):

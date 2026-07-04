@@ -75,7 +75,7 @@ import hlagenie
 genie = hlagenie.init("3640", ungap = False)
 ```
 
-The first time an object is instantiated with a given IMGT/HLA database version, the package will download the appropriate MSF files from the IMGT/HLA GitHub repository and create a SQLite database in the `/tmp` folder.
+The first time an object is instantiated with a given IMGT/HLA database version, `hlagenie` downloads a prebuilt SQLite database for that version when one is available, and otherwise builds it locally from the IMGT/HLA alignment and nomenclature files. The database is cached in a persistent per-user cache directory (e.g. `~/.cache/hlagenie` on Linux, `~/Library/Caches/hlagenie` on macOS) so it is only fetched once. Set the `HLAGENIE_CACHE_DIR` environment variable to override the cache location.
 
 #### Accessing sequence dictionaries for HLA alleles
 
