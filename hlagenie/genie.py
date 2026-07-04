@@ -405,8 +405,11 @@ class GENIE:
 
         HATS numbers by each allele's own linear sequence, so this reconstructs
         the mature sequence from the text alignment with deletions removed (but
-        unsequenced positions kept), matching HATS's numbering. Built lazily and
-        cached per locus.
+        unsequenced positions kept), matching HATS's numbering. Where a two-field
+        allele has several higher-resolution members, their residues are merged
+        (any member's sequenced residue wins) so a fully sequenced member fills
+        in for a partial one -- mirroring how HATS aggregates a two-field row.
+        Built lazily and cached per locus.
         """
         if locus not in self._serotype_alignments:
             _ref_id, parsed = alignment.load_protein_alignment(
@@ -426,16 +429,27 @@ class GENIE:
             leader = coordinate(ungapped, regex_gen(config["first_ten"][default_two]))
             mature_start_col = residue_cols[leader]
 
-            linear = {}
+            # Collect each two-field allele's aligned mature tails, then merge.
+            tails = {}
             for full_id, seq in parsed.items():
                 if full_id.split("*")[0] != locus:
                     continue
                 reduced = self._reduce_full(full_id)
-                if reduced not in linear:
-                    # deletions ('.') are removed; unsequenced ('*') kept in place
-                    linear[reduced] = "".join(
-                        c for c in seq[mature_start_col:] if c != "."
-                    )
+                tails.setdefault(reduced, []).append(seq[mature_start_col:])
+
+            linear = {}
+            for reduced, members in tails.items():
+                width = max(len(tail) for tail in members)
+                merged = []
+                for col in range(width):
+                    residue = alignment.UNSEQUENCED
+                    for tail in members:
+                        if col < len(tail) and tail[col] != alignment.UNSEQUENCED:
+                            residue = tail[col]
+                            break
+                    merged.append(residue)
+                # deletions ('.') are removed; unsequenced ('*') kept in place
+                linear[reduced] = "".join(c for c in merged if c != ".")
             self._serotype_alignments[locus] = linear
         return self._serotype_alignments[locus]
 
@@ -454,21 +468,22 @@ class GENIE:
         reduced = self._reduce_full(allele)
         locus = reduced.split("*")[0]
         try:
-            definitions = serotype_module.load_definitions(locus)
+            serotype_module.load_definitions(locus)
         except FileNotFoundError:
             raise ValueError(
                 f"No serological definitions for locus {locus!r}"
             )
 
+        # A few alleles are too short to type and are curated by HATS.
+        curated = serotype_module.insilico(reduced)
+        if curated is not None:
+            return curated
+
         sequence = self._serotype_residues(locus).get(reduced)
         if sequence is None:
             return serotype_module.UNASSIGNED
 
-        residues = {
-            position: (sequence[position - 1] if 1 <= position <= len(sequence) else None)
-            for position in definitions["positions"]
-        }
-        return serotype_module.assign(locus, residues)
+        return serotype_module.assign(locus, sequence, reduced)
 
     def listIncompletes(self, locus: str, seqtype: str = "prot"):
         """

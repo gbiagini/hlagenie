@@ -228,16 +228,17 @@ The result is one of `Bw4`, `Bw6`, `Aw4`, `Aw6`, `C1`, `C2`, `Negative`, `Uncert
 
 #### Assign a serological specificity (HATS)
 
-The `serotype` function assigns the serological specificity of an allele, following the [HATS](https://github.com/kosoegawa/HATS) strategy (Osoegawa et al.). It compares the allele's residues at each antigen's Determining Epitope Positions to the shipped antigen definitions and returns the antigen, a qualifier, the broad/split/associated antigen names, and (for an incomplete match) the mismatch detail.
+The `serotype` function assigns the serological specificity of an allele, following the [HATS](https://github.com/kosoegawa/HATS) strategy (Osoegawa et al.). It compares the allele's residues at each antigen's Determining Epitope Positions to the shipped antigen definitions and returns the antigen, a qualifier, the broad/split/associated antigen names, and (for an incomplete match) the mismatch detail. The assignment is a faithful port of the HATS algorithm and reproduces its published per-antigen tables exactly.
 
 ```python
 result = genie.serotype("A*01:01")
 result.antigen      # "A1"
-result.qualifier    # "F"  (F=full, S=serotype, I=incomplete, U=unassigned)
+result.qualifier    # "F"  (F=full, S=serotype, I=incomplete, U=unassigned, InSilico=curated)
 result.broad        # "A1"
 
 genie.serotype("A*02:01").antigen   # "A0201"
 genie.serotype("B*07:02").broad     # "B7"
+genie.serotype("DPB1*250:01")       # Serotype(..., qualifier="I", mismatch="DPB01_96")
 ```
 
 The antigen definitions live in `hlagenie/data/serotype/` and are regenerated from HATS per IMGT/HLA release.

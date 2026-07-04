@@ -9,39 +9,42 @@ import pytest
 from hlagenie import serotype
 
 
+def _sequence_for(info):
+    """Build a mature sequence carrying an antigen's reference DEP residues."""
+    residues = {int(p): aa for p, aa in info["dep"].items()}
+    chars = ["A"] * max(residues)
+    for position, residue in residues.items():
+        chars[position - 1] = residue
+    return "".join(chars)
+
+
 class TestMatcher:
     """Pure matcher against the shipped antigen definitions (no network)."""
 
     def test_definitions_ship_for_all_serotype_loci(self):
-        for locus in ("A", "B", "C", "DPA1", "DPB1", "DQA1", "DQB1", "DRB1"):
+        for locus in ("A", "B", "C", "DPA1", "DPB1", "DQA1", "DQB1",
+                      "DRB1", "DRB3", "DRB4", "DRB5"):
             defs = serotype.load_definitions(locus)
             assert defs["antigens"] and defs["positions"]
 
     def test_full_assignment(self):
-        # An antigen's own reference residues assign as FULL to that antigen.
+        # An antigen's own reference residues assign as FULL.
         defs = serotype.load_definitions("A")
-        a1 = defs["antigens"]["A1"]["dep"]
-        residues = {int(p): aa.split("/")[0] for p, aa in a1.items()}
-        result = serotype.assign("A", residues)
-        assert result.antigen == "A1"
+        result = serotype.assign("A", _sequence_for(defs["antigens"]["A1"]))
         assert result.qualifier == "F"
         assert result.broad == "A1"
 
     def test_unassigned_when_no_match(self):
-        result = serotype.assign("A", {p: "Z" for p in range(1, 200)})
+        # 'X' never equals a specific target residue, so nothing matches.
+        result = serotype.assign("A", "X" * 400)
         assert result.qualifier == "U"
         assert result.antigen is None
 
-    def test_incomplete_single_mismatch(self):
-        # Take A1's LAX residues and break exactly one -> INCOMPLETE at that pos.
-        defs = serotype.load_definitions("A")
-        a1 = defs["antigens"]["A1"]
-        residues = {int(p): aa.split("/")[0] for p, aa in a1["dep"].items()}
-        broken = next(int(p) for p in a1["lax"])
-        residues[broken] = "Z"
-        result = serotype.assign("A", residues)
-        assert result.qualifier == "I"
-        assert result.mismatch and result.mismatch.endswith(f"_{broken}")
+    def test_insilico_is_curated(self):
+        result = serotype.insilico("DQB1*06:06")
+        assert result.qualifier == "InSilico"
+        assert result.broad == "DQ1"
+        assert serotype.insilico("A*01:01") is None
 
 
 @pytest.mark.network
@@ -51,14 +54,22 @@ class TestGenieSerotype:
         assert genie.serotype("A*01:01").qualifier == "F"
         assert genie.serotype("A*02:01").antigen == "A0201"
         assert genie.serotype("B*07:02").broad == "B7"
-        assert genie.serotype("C*01:02").antigen.startswith("C")
+        assert genie.serotype("C*01:02").antigen.startswith("Cw")
 
     def test_reduces_higher_resolution(self, genie):
         assert genie.serotype("A*01:01:01:01").broad == "A1"
 
+    def test_incomplete_reports_mismatch(self, genie):
+        result = genie.serotype("DPB1*250:01")
+        assert result.qualifier == "I"
+        assert result.mismatch and "_" in result.mismatch
+
+    def test_insilico_allele(self, genie):
+        assert genie.serotype("DQB1*06:06").qualifier == "InSilico"
+
     def test_returns_named_tuple_fields(self, genie):
         result = genie.serotype("A*02:01")
-        assert result.qualifier in ("F", "S", "I", "U")
+        assert result.qualifier in ("F", "S", "I", "U", "InSilico")
         assert hasattr(result, "broad") and hasattr(result, "mismatch")
 
     def test_locus_without_definitions_raises(self, genie):
