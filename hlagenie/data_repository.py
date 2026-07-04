@@ -41,6 +41,70 @@ def generate_nomenclature(db_conn: sqlite3.Connection, imgt_version):
     return valid_alleles, p_not_g
 
 
+def generate_position_ranges(
+    db_conn: sqlite3.Connection, imgt_version, imputed=False, imputation_method="nearest"
+):
+    """Build (or load) the amino-acid position range for each locus.
+
+    Ports the ``hla_aa_position_ranges.R`` (HLAtools) functionality: for each
+    locus, report the IMGT position numbering range and column count of the
+    protein alignment.
+
+      * ``min_position``: ``-leader`` (negative, from the reference signal peptide)
+      * ``max_position``: the mature protein length of the reference
+      * ``num_positions``: the number of columns in hlagenie's protein alignment
+        for that locus (includes insertion columns; uses hlagenie's own DRB1 and
+        DRB345 alignments, so the four DRB loci report their native widths)
+
+    Positions follow IMGT numbering (leader peptide negative, mature positive,
+    no zero). Cached in the database so the alignments are only downloaded once.
+
+    :return: dict of ``locus -> (min_position, max_position, num_positions)``
+    """
+    if db.table_exists(db_conn, "position_ranges"):
+        packed = db.load_dict(db_conn, "position_ranges", ("locus", "ranges"))
+        return {
+            loc: tuple(int(x) for x in v.split(",")) for loc, v in packed.items()
+        }
+
+    ranges = {}
+    for locus in config["loci"]:
+        multi_seq = load_sequence_alignment(
+            imgt_version, locus, imputed, imputation_method
+        )
+        num_positions = multi_seq.get_alignment_length()
+
+        # locate the reference row to derive leader/mature lengths
+        ref_full = config["refseq_full"][locus]
+        ref_two = config["refseq"][locus]
+        ref_seq = None
+        for record in multi_seq:
+            if record.id == ref_full:
+                ref_seq = str(record.seq)
+                break
+        if ref_seq is None:
+            for record in multi_seq:
+                if record.id == ref_two or record.id.startswith(ref_two + ":"):
+                    ref_seq = str(record.seq)
+                    break
+
+        # ungap the reference to recover its true (leader + mature) sequence
+        ungapped_ref = ref_seq.replace("-", "")
+        regex = regex_gen(config["first_ten"][ref_two])
+        leader = coordinate(ungapped_ref, regex)
+        mature = len(ungapped_ref) - leader
+
+        ranges[locus] = (-leader, mature, num_positions)
+
+    db.save_dict(
+        db_conn,
+        "position_ranges",
+        {loc: f"{mn},{mx},{n}" for loc, (mn, mx, n) in ranges.items()},
+        ("locus", "ranges"),
+    )
+    return ranges
+
+
 def generate_gapped_tables(
     db_conn: sqlite3.Connection, imgt_version, imputed, imputation_method
 ):

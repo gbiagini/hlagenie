@@ -3,11 +3,17 @@
 # aa_matching.py - module for amino acid matching functions
 
 # import necessary modules
+from collections import namedtuple  # for structured position ranges
 from . import db  # for database operations
 from . import data_repository as dr  # for data repository operations
 from . import redux  # for two-field allele reduction (ported from py-ard)
 from .load import load_latest_version  # get most updated version of IMGT database
 from .configs import config  # for configurations
+
+# Amino-acid position range for a locus, in IMGT numbering.
+PositionRange = namedtuple(
+    "PositionRange", ["min_position", "max_position", "num_positions"]
+)
 
 
 class GENIE:
@@ -41,6 +47,9 @@ class GENIE:
         self._nuc_seqs = None
         self._imputed = imputed
         self._imputation_method = imputation_method
+
+        # per-locus amino-acid position ranges, built lazily on first access
+        self._position_ranges = None
 
         # if database version is "Latest", get the latest version
         if imgt_version == "Latest":
@@ -387,3 +396,33 @@ class GENIE:
             )
         else:
             print("Invalid sequence type specified")
+
+    def positionRanges(self):
+        """Return the amino-acid position range for every locus.
+
+        Ports the ``hla_aa_position_ranges.R`` (HLAtools) functionality. Each
+        value is a :class:`PositionRange` with ``min_position`` (negative leader
+        start), ``max_position`` (mature length), and ``num_positions`` (protein
+        alignment column count) in IMGT numbering. Built lazily on first use.
+
+        :return: dict of ``locus -> PositionRange``
+        """
+        if self._position_ranges is None:
+            raw = dr.generate_position_ranges(
+                self.db_connection,
+                self.imgt_version,
+                self._imputed,
+                self._imputation_method,
+            )
+            self._position_ranges = {
+                locus: PositionRange(*values) for locus, values in raw.items()
+            }
+        return self._position_ranges
+
+    def positionRange(self, locus: str):
+        """Return the :class:`PositionRange` for a single locus.
+
+        :param locus: HLA locus (e.g. ``"A"``, ``"DRB1"``)
+        :return: :class:`PositionRange` for the locus
+        """
+        return self.positionRanges()[locus]
