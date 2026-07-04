@@ -22,6 +22,7 @@ Heavily inspired by and dependent on the fantastic [pyARD](https://www.github.co
     - [Get the antigen recognition domain sequence of an allele](#get-the-antigen-recognition-domain-sequence-of-an-allele)
     - [Get the extracellular domain sequence of an allele](#get-the-extracellular-domain-sequence-of-an-allele)
     - [Build a per-position amino acid table for a locus](#build-a-per-position-amino-acid-table-for-a-locus)
+    - [Number positions by a custom reference allele](#number-positions-by-a-custom-reference-allele)
   - [Using `hlagenie` from the command line](#using-hlagenie-from-the-command-line)
     - [Retrieval of specific amino acid positions](#retrieval-of-specific-amino-acid-positions)
     - [Retrieval of ARD sequence](#retrieval-of-ard-sequence)
@@ -190,6 +191,22 @@ genie.writePositionTable("A", "A_positions.tsv", delimiter="\t")
 ```
 
 Positions an allele does not have (for example beyond the length of a shorter sequence) are filled with `-` by default; pass `gap=...` to change the fill value.
+
+#### Number positions by a custom reference allele
+
+By default, positions are numbered by each locus's standard reference. The `referenceTable` function instead numbers positions by an allele you choose, which is useful for considering insertions and deletions relative to that allele. Because it reads the IMGT text alignment, it can also tell a true deletion apart from a region that was simply never sequenced:
+
+- a residue is shown as its amino acid,
+- a position the reference has but the allele lacks is a **deletion** (`.` by default),
+- a position the allele never sequenced is **unsequenced** (`*` by default),
+- an unknown residue is shown as `X`.
+
+```python
+df = genie.referenceTable("A", "A*01:01")               # numbered by A*01:01
+df = genie.referenceTable("A", "A*02:01", positions=[44, 45, 116])
+```
+
+If you choose an *extended* allele (one with residues at positions the standard reference lacks) as the reference, those positions become deletions in the alleles that are missing them, exactly as expected. Change the markers with `deletion=...` and `unsequenced=...`, and export as before with `df.to_csv(...)` or, without pandas, `genie.writeReferenceTable("A", "A*02:01", "table.csv")`.
 
 ### Using `hlagenie` from the command line
 

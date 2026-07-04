@@ -8,7 +8,9 @@ from functools import cmp_to_key  # for natural allele sorting
 from . import db  # for database operations
 from . import data_repository as dr  # for data repository operations
 from . import redux  # for two-field allele reduction (ported from py-ard)
+from . import alignment  # for text alignments (deletion vs unsequenced)
 from .load import load_latest_version  # get most updated version of IMGT database
+from .misc import regex_gen, coordinate  # for locating the mature-start column
 from .smart_sort import smart_sort_comparator  # for natural allele sorting
 from .configs import config  # for configurations
 
@@ -52,6 +54,9 @@ class GENIE:
 
         # per-locus amino-acid position ranges, built lazily on first access
         self._position_ranges = None
+
+        # per-locus text alignments for re-referencing, parsed lazily on first use
+        self._referenced_alignments = {}
 
         # if database version is "Latest", get the latest version
         if imgt_version == "Latest":
@@ -510,6 +515,179 @@ class GENIE:
         import csv
 
         alleles, positions, rows = self._position_grid(locus, positions, gap)
+        with open(path, "w", newline="") as handle:
+            writer = csv.writer(handle, delimiter=delimiter)
+            writer.writerow(["allele"] + [str(p) for p in positions])
+            for allele, row in zip(alleles, rows):
+                writer.writerow([allele] + row)
+        return path
+
+    def _referenced_alignment(self, locus: str):
+        """Load (lazily) the text alignment for a locus, reduced to two fields.
+
+        Returns ``(two_field_alignment, mature_start_column)`` where the
+        alignment maps each two-field allele to its column string (residues,
+        ``.`` for deletions, ``X`` for unknown, and the unsequenced sentinel),
+        and ``mature_start_column`` is the alignment column at which mature
+        position 1 begins for this locus.
+        """
+        if locus not in self._referenced_alignments:
+            _ref_id, parsed = alignment.load_protein_alignment(
+                self.imgt_version, locus
+            )
+
+            # reduce full allele ids to two-field, keeping the first (most
+            # complete) sequence per group and only this locus's alleles
+            two_field = {}
+            for full_id, seq in parsed.items():
+                if full_id.split("*")[0] != locus:
+                    continue
+                reduced = self._reduce(full_id)
+                if reduced not in two_field:
+                    two_field[reduced] = seq
+
+            # locate the mature-start column using the configured reference
+            default_two = config["refseq"][locus]
+            default_seq = parsed.get(config["refseq_full"][locus])
+            if default_seq is None:
+                default_seq = next(
+                    seq
+                    for fid, seq in parsed.items()
+                    if self._reduce(fid) == default_two
+                )
+            residue_cols = [i for i, c in enumerate(default_seq) if c.isalpha()]
+            ungapped = "".join(default_seq[i] for i in residue_cols)
+            leader = coordinate(ungapped, regex_gen(config["first_ten"][default_two]))
+            mature_start_col = residue_cols[leader]
+
+            self._referenced_alignments[locus] = (two_field, mature_start_col)
+        return self._referenced_alignments[locus]
+
+    def _reference_grid(
+        self, locus, reference, positions=None, deletion=".", unsequenced="*"
+    ):
+        """Build the (alleles, positions, rows) grid numbered by a reference."""
+        if locus not in config["loci"]:
+            raise ValueError(
+                f"Unknown locus {locus!r}; expected one of {config['loci']}"
+            )
+
+        two_field, mature_start_col = self._referenced_alignment(locus)
+
+        ref_two = self._reduce(reference)
+        if ref_two not in two_field:
+            raise ValueError(
+                f"Reference allele {reference!r} is not an allele of locus {locus}"
+            )
+
+        # mature positions of the reference: its residues at/after the mature start
+        ref_seq = two_field[ref_two]
+        ref_cols = [
+            i
+            for i in range(mature_start_col, len(ref_seq))
+            if ref_seq[i].isalpha()
+        ]
+        max_position = len(ref_cols)
+
+        if positions is None:
+            positions = list(range(1, max_position + 1))
+        elif isinstance(positions, int):
+            positions = [positions]
+        else:
+            positions = list(positions)
+
+        out_of_range = [p for p in positions if not 1 <= p <= max_position]
+        if out_of_range:
+            raise ValueError(
+                f"positions {out_of_range} are outside the range of reference "
+                f"{ref_two} (1..{max_position})"
+            )
+        column_for = [ref_cols[p - 1] for p in positions]
+
+        def classify(char):
+            if char == ".":
+                return deletion
+            if char == alignment.UNSEQUENCED:
+                return unsequenced
+            return char  # a residue letter, or "X" for an unknown residue
+
+        alleles = sorted(two_field, key=cmp_to_key(smart_sort_comparator))
+        rows = [
+            [classify(two_field[allele][col]) for col in column_for]
+            for allele in alleles
+        ]
+        return alleles, positions, rows
+
+    def referenceTable(
+        self,
+        locus: str,
+        reference: str,
+        positions=None,
+        deletion: str = ".",
+        unsequenced: str = "*",
+    ):
+        """Return a per-position amino acid table numbered by a reference allele.
+
+        Like :meth:`positionTable`, but positions are numbered by the residues of
+        ``reference`` rather than the locus's default reference. Because it uses
+        the IMGT text alignment, cells distinguish a residue, a true deletion
+        (``deletion``, where the reference has a residue the allele lacks), and
+        an unsequenced position (``unsequenced``); ``X`` marks an unknown
+        residue. Choosing an extended allele as the reference exposes positions
+        that are deletions in the other alleles.
+
+        :param locus: HLA locus (e.g. ``"A"``)
+        :param reference: allele whose residues define the position numbering
+        :param positions: positions to include (see :meth:`positionTable`);
+            ``None`` includes every mature position of the reference
+        :param deletion: marker for a position the allele is missing (a deletion)
+        :param unsequenced: marker for a position the allele did not sequence
+        :return: ``pandas.DataFrame`` indexed by allele, columns are positions
+        :raises ImportError: if pandas is not installed
+        """
+        try:
+            import pandas as pd
+        except ImportError as e:
+            raise ImportError(
+                "referenceTable requires pandas; install it with "
+                "`pip install hlagenie[pandas]` (or `pip install pandas`). "
+                "Use writeReferenceTable for a CSV export without pandas."
+            ) from e
+
+        alleles, positions, rows = self._reference_grid(
+            locus, reference, positions, deletion, unsequenced
+        )
+        return pd.DataFrame(rows, index=alleles, columns=positions)
+
+    def writeReferenceTable(
+        self,
+        locus: str,
+        reference: str,
+        path,
+        positions=None,
+        delimiter: str = ",",
+        deletion: str = ".",
+        unsequenced: str = "*",
+    ):
+        """Write the reference-numbered amino acid table to a delimited file.
+
+        Same content as :meth:`referenceTable`, using only the standard library
+        (no pandas dependency).
+
+        :param locus: HLA locus
+        :param reference: allele whose residues define the position numbering
+        :param path: output file path
+        :param positions: positions to include (see :meth:`referenceTable`)
+        :param delimiter: field delimiter (``","`` for CSV, ``"\\t"`` for TSV)
+        :param deletion: marker for a deletion
+        :param unsequenced: marker for an unsequenced position
+        :return: the path written
+        """
+        import csv
+
+        alleles, positions, rows = self._reference_grid(
+            locus, reference, positions, deletion, unsequenced
+        )
         with open(path, "w", newline="") as handle:
             writer = csv.writer(handle, delimiter=delimiter)
             writer.writerow(["allele"] + [str(p) for p in positions])
