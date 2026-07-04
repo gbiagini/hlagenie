@@ -1,6 +1,6 @@
 import sqlite3  # for database operations
 import pathlib  # for path manipulation
-from .misc import get_default_db_directory  # for getting default database directory
+from .misc import get_data_dir  # for resolving the database directory
 from . import prebuilt  # for downloading prebuilt databases
 from hlagenie.configs import config  # configurations
 
@@ -9,32 +9,20 @@ def create_db_connection(data_dir, imgt_version, imputed, imputation_method):
     """
     Create connection to SQLite database
 
-    :param data_dir: The directory where the database is stored
+    :param data_dir: The directory where the database is stored (``None`` for the
+        default per-user cache directory)
     :param imgt_version: The version of the IMGT/HLA database to use
     :return: The database connection
     """
 
-    # set data directory
-    if data_dir is None:
-        data_dir = get_default_db_directory()
+    # resolve, validate, and create the data directory
+    data_dir = get_data_dir(data_dir)
 
     # set database filename
     if imputed:
-        db_filename = (
-            f"{data_dir}/hlagenie-{imgt_version}-imputed-{imputation_method}.db"
-        )
+        db_filename = data_dir / f"hlagenie-{imgt_version}-imputed-{imputation_method}.db"
     else:
-        db_filename = f"{data_dir}/hlagenie-{imgt_version}.db"
-
-    # Check if imgt_version is valid
-    # if not pathlib.Path(db_filename).exists():
-    #    all_versions = get_imgt_db_versions()
-    #    if str(imgt_version) not in all_versions:
-    #        raise ValueError(f"{imgt_version} is not a valid IMGT version")
-
-    # Create the data directory if it doesn't exist
-    if not pathlib.Path(data_dir).exists():
-        pathlib.Path(data_dir).mkdir(parents=True, exist_ok=True)
+        db_filename = data_dir / f"hlagenie-{imgt_version}.db"
 
     # If the database isn't cached yet, try to download a prebuilt one; fall back
     # to building it locally when no asset is available. Imputed databases are

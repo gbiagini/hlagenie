@@ -75,7 +75,17 @@ import hlagenie
 genie = hlagenie.init("3640", ungap = False)
 ```
 
-The first time an object is instantiated with a given IMGT/HLA database version, `hlagenie` downloads a prebuilt SQLite database for that version when one is available, and otherwise builds it locally from the IMGT/HLA alignment and nomenclature files. The database is cached in a persistent per-user cache directory (e.g. `~/.cache/hlagenie` on Linux, `~/Library/Caches/hlagenie` on macOS) so it is only fetched once. Set the `HLAGENIE_CACHE_DIR` environment variable to override the cache location.
+The first time an object is instantiated with a given IMGT/HLA database version, `hlagenie` downloads a prebuilt SQLite database for that version when one is available, and otherwise builds it locally from the IMGT/HLA alignment and nomenclature files. The database is cached in a persistent per-user cache directory (e.g. `~/.cache/hlagenie` on Linux, `~/Library/Caches/hlagenie` on macOS) so it is only fetched once.
+
+To store the database somewhere other than the default cache, pass a `data_dir` to `init`. The directory is created if it does not already exist, and `~` is expanded.
+
+```python
+import hlagenie
+
+genie = hlagenie.init("3640", data_dir="~/hla_databases")
+```
+
+You can also override the default location for all versions by setting the `HLAGENIE_CACHE_DIR` environment variable. An explicit `data_dir` argument takes precedence over `HLAGENIE_CACHE_DIR`, which takes precedence over the platform default.
 
 #### Accessing sequence dictionaries for HLA alleles
 

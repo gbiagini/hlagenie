@@ -33,13 +33,28 @@ class TestGetDataDir:
     def test_none_returns_default(self):
         assert get_data_dir(None) == get_default_db_directory()
 
-    def test_valid_directory_is_returned_as_path(self):
+    def test_existing_directory_is_returned_as_path(self):
         with tempfile.TemporaryDirectory() as td:
             assert get_data_dir(td) == pathlib.Path(td)
 
-    def test_invalid_directory_raises(self):
+    def test_nonexistent_directory_is_created(self, tmp_path):
+        target = tmp_path / "nested" / "hlagenie_data"
+        result = get_data_dir(target)
+        assert result == target
+        assert target.is_dir()
+
+    def test_user_home_is_expanded(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        result = get_data_dir("~/hlagenie_data")
+        assert "~" not in str(result)
+        assert result == tmp_path / "hlagenie_data"
+        assert result.is_dir()
+
+    def test_path_that_is_a_file_raises(self, tmp_path):
+        a_file = tmp_path / "not_a_dir"
+        a_file.write_text("x")
         with pytest.raises(RuntimeError):
-            get_data_dir("/no/such/dir/xyz123")
+            get_data_dir(a_file)
 
 
 class TestGetDefaultDbDirectory:

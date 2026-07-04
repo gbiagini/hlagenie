@@ -93,7 +93,7 @@ def download_prebuilt_db(imgt_version: str, dest_path, timeout: int = 30) -> boo
         return False
 
 
-def export_db(imgt_version: str, output_path=None) -> pathlib.Path:
+def export_db(imgt_version: str, output_path=None, data_dir=None) -> pathlib.Path:
     """Build and export a prebuilt database asset for a version (maintainer tool).
 
     Builds the database (including the lazily-loaded nucleotide tables so the
@@ -102,17 +102,18 @@ def export_db(imgt_version: str, output_path=None) -> pathlib.Path:
 
     :param imgt_version: IMGT/HLA version to build
     :param output_path: destination ``.db.gz`` path (defaults to the cwd)
+    :param data_dir: directory the database is built in (defaults to the cache)
     :return: path to the written ``.db.gz``
     """
     import hlagenie
-    from .misc import get_default_db_directory
+    from .misc import get_data_dir
 
-    genie = hlagenie.init(imgt_version)
+    genie = hlagenie.init(imgt_version, data_dir=data_dir)
     # Materialize the lazy nucleotide tables so the exported DB is complete.
     _ = genie.nuc_seqs
     genie.db_connection.commit()
 
-    db_path = get_default_db_directory() / f"hlagenie-{imgt_version}.db"
+    db_path = get_data_dir(data_dir) / f"hlagenie-{imgt_version}.db"
     if output_path is None:
         output_path = pathlib.Path.cwd() / f"hlagenie-{imgt_version}.db.gz"
     output_path = pathlib.Path(output_path)

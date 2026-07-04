@@ -15,6 +15,13 @@ if __name__ == "__main__":
         help="IPD-IMGT/HLA DB Version number to use for sequence querying",
     )
     parser.add_argument(
+        "-d",
+        "--data-dir",
+        dest="data_dir",
+        default=None,
+        help="Directory to store/read the HLAGenie database (defaults to the per-user cache)",
+    )
+    parser.add_argument(
         "--allele1",
         dest="allele1",
         help="First allele to compare",
@@ -58,7 +65,7 @@ if __name__ == "__main__":
 
     imgt_version = get_imgt_version(args.imgt_version)
 
-    genie = hlagenie.init(imgt_version, ungap=False)
+    genie = hlagenie.init(imgt_version, data_dir=args.data_dir, ungap=False)
 
     # check to see if allele1 was entered
     if args.allele1:

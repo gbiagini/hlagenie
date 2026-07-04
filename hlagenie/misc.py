@@ -40,17 +40,27 @@ def get_imgt_version(imgt_version):
     return load_latest_version()
 
 
-# define directory to store IMGT database
+# resolve the directory used to store the HLAGenie database
 def get_data_dir(data_dir=None):
-    # validate user-input directory
+    """Resolve and prepare the directory used to store HLAGenie databases.
+
+    A user-supplied ``data_dir`` takes precedence (``~`` is expanded); otherwise
+    the persistent per-user cache directory is used (see :func:`get_cache_dir`,
+    overridable with ``HLAGENIE_CACHE_DIR``). The directory is created if it does
+    not exist. A ``RuntimeError`` is raised if the path already exists but is not
+    a directory.
+
+    :param data_dir: user-specified directory, or ``None`` for the default cache
+    :return: a :class:`pathlib.Path` to the (existing) directory
+    """
     if data_dir:
-        path = pathlib.Path(data_dir)
-        if not path.exists() or not path.is_dir():
-            raise RuntimeError(f"{data_dir} is not a valid directory")
-        data_dir = path
-    # use the persistent cache directory if none specified
+        data_dir = pathlib.Path(data_dir).expanduser()
+        if data_dir.exists() and not data_dir.is_dir():
+            raise RuntimeError(f"{data_dir} exists but is not a directory")
     else:
         data_dir = get_cache_dir()
+
+    data_dir.mkdir(parents=True, exist_ok=True)
     return data_dir
 
 

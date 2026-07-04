@@ -66,3 +66,22 @@ class TestUserVersion:
     def test_set_then_get(self, conn):
         db.set_user_version(conn, 3510)
         assert db.get_user_version(conn) == 3510
+
+
+class TestCreateDbConnection:
+    """create_db_connection honours a user-specified data directory. The
+    prebuilt download is pointed at a closed local port so it fails fast and no
+    IMGT data is built -- only the empty database file placement is checked."""
+
+    def test_uses_custom_data_dir(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("HLAGENIE_DB_URL", "http://127.0.0.1:1")
+        target = tmp_path / "custom" / "hla"
+        connection = db.create_db_connection(str(target), "9999", False, "nearest")
+        connection.close()
+        assert (target / "hlagenie-9999.db").exists()
+
+    def test_imputed_filename(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("HLAGENIE_DB_URL", "http://127.0.0.1:1")
+        connection = db.create_db_connection(str(tmp_path), "9999", True, "nearest")
+        connection.close()
+        assert (tmp_path / "hlagenie-9999-imputed-nearest.db").exists()
