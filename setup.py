@@ -27,6 +27,7 @@ setup(
     scripts=[
         "scripts/hlagenie",
         "scripts/hlagenie-match",
+        "scripts/hlagenie-db",
     ],
     install_requires=requirements,
     extras_require={

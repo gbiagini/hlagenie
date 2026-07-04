@@ -1,0 +1,57 @@
+#!/usr/bin/env python
+import argparse
+
+from hlagenie import manage
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="HLAGenie database management: inspect and import IMGT/HLA databases",
+    )
+    parser.add_argument(
+        "-d",
+        "--data-dir",
+        dest="data_dir",
+        default=None,
+        help="Directory where HLAGenie databases are stored (defaults to the per-user cache)",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    subparsers.add_parser(
+        "status", help="Show the cache location and the cached IMGT/HLA databases"
+    )
+
+    import_parser = subparsers.add_parser(
+        "import", help="Build or download the database for an IMGT/HLA version"
+    )
+    import_parser.add_argument(
+        "imgt_version",
+        help="IMGT/HLA version to import (e.g. 3640, 3.64.0, or Latest)",
+    )
+    import_parser.add_argument(
+        "--gapped",
+        action="store_true",
+        help="Also build the gapped (alignment) tables",
+    )
+    import_parser.add_argument(
+        "--no-nucleotides",
+        dest="nucleotides",
+        action="store_false",
+        help="Skip building the nucleotide tables",
+    )
+
+    args = parser.parse_args()
+
+    if args.command == "status":
+        manage.print_status(args.data_dir)
+    elif args.command == "import":
+        manage.import_database(
+            args.imgt_version,
+            data_dir=args.data_dir,
+            gapped=args.gapped,
+            nucleotides=args.nucleotides,
+        )
+
+
+if __name__ == "__main__":
+    main()

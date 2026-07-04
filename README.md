@@ -30,6 +30,7 @@ Heavily inspired by and dependent on the fantastic [pyARD](https://www.github.co
     - [Retrieval of mature protein sequence](#retrieval-of-mature-protein-sequence)
     - [Checking if positions are mismatched between two alleles](#checking-if-positions-are-mismatched-between-two-alleles)
     - [Counting mismatches between donor and recipient given two sets of alleles](#counting-mismatches-between-donor-and-recipient-given-two-sets-of-alleles)
+    - [Managing the local databases](#managing-the-local-databases)
 - [Feature requests](#feature-requests)
 - [Contributing](#contributing)
 
@@ -305,6 +306,25 @@ Alternatively, you can use the `--ard` or `--xrd` flags to get the mismatches be
 hlagenie-match --recip-geno "A*01:01+A*01:02" --donor-geno "A*02:01+A*01:02" --ard # returns 24
 hlagenie-match --recip-geno "A*01:01+A*01:02" --donor-geno "A*02:01+A*01:02" --xrd # returns 29
 ```
+
+#### Managing the local databases
+
+The `hlagenie-db` command inspects and imports the cached IMGT/HLA databases.
+
+`hlagenie-db status` shows the cache location, the latest IMGT/HLA release, and every cached database with its size and contents:
+
+```bash
+hlagenie-db status
+```
+
+`hlagenie-db import` builds (or downloads, when a prebuilt database is available) the database for a version ahead of time, which is useful for pre-populating the cache or for offline use. It builds the protein and nucleotide tables by default; add `--gapped` to also build the gapped (alignment) tables, or `--no-nucleotides` to skip the nucleotide tables.
+
+```bash
+hlagenie-db import 3640
+hlagenie-db import Latest --gapped
+```
+
+Both commands accept `-d/--data-dir` to operate on a directory other than the default cache.
 
 ## Feature requests
 
