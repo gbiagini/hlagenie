@@ -1,0 +1,50 @@
+{% set data = load_setup_py_data() %}
+
+package:
+  name: hlagenie
+  version: {{ data['version'] }}
+
+source:
+  # Build from the checked-out source tree (the repo root, one level up).
+  path: ..
+
+build:
+  noarch: python
+  number: 0
+  script: {{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
+
+requirements:
+  host:
+    - python >=3.9
+    - pip
+    - setuptools
+  run:
+    - python >=3.9
+    - biopython >=1.81
+    - requests >=2.31.0
+
+test:
+  imports:
+    - hlagenie
+  requires:
+    - pip
+  commands:
+    - pip check
+    - hlagenie --help
+
+about:
+  home: https://github.com/gbiagini/hlagenie
+  license: LGPL-3.0-only
+  license_family: LGPL
+  license_file: LICENSE
+  summary: Sequence handling for HLA with Python
+  description: |
+    HLAGenie streamlines and standardizes the bulk handling of HLA sequence
+    data and provides functions to simplify HLA matching analysis, including
+    amino-acid lookup, epitope extraction, KIR-ligand groups, and HATS
+    serological assignment.
+  dev_url: https://github.com/gbiagini/hlagenie
+
+extra:
+  recipe-maintainers:
+    - gbiagini

@@ -12,5 +12,7 @@ recursive-exclude * *.py[co]
 
 # the R wrapper package is distributed via R tooling, not the Python sdist
 prune hlagenieR
+# the conda recipe is used by conda-build, not shipped in the Python sdist
+prune conda.recipe
 
 recursive-include docs *.rst conf.py Makefile make.bat *.jpg *.png *.gif *.csv

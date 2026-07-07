@@ -8,6 +8,7 @@ Heavily inspired by and dependent on the fantastic [pyARD](https://www.github.co
 ## Table of Contents
 - [Installation](#installation)
   - [Install from PyPI](#install-from-pypi)
+  - [Install from conda](#install-from-conda)
   - [Install from source](#install-from-source)
 - [Using HLAGenie](#using-hlagenie)
   - [Using `hlagenie` from Python](#using-hlagenie-from-python)
@@ -42,6 +43,12 @@ Heavily inspired by and dependent on the fantastic [pyARD](https://www.github.co
 ### Install from PyPI
 
 ``` pip install hlagenie ```
+
+### Install from conda
+
+``` conda install -c gbiagini hlagenie ```
+
+Each release is also built as a `noarch` conda package and published to Anaconda.org.
 
 ### Install from source
 
