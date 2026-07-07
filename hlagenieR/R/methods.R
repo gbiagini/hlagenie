@@ -109,13 +109,23 @@ kir_ligand <- function(g, allele) {
 serotype <- function(g, allele) {
   .check_genie(g)
   fields <- c("antigen", "qualifier", "broad", "split", "associated", "mismatch")
+  na_blank <- function(v) {
+    if (is.null(v) || identical(v, "")) NA_character_ else as.character(v)
+  }
   rows <- lapply(allele, function(a) {
-    s <- as.list(g$py$serotype(a))
-    if (length(s) == length(fields)) {
-      names(s) <- fields
+    s <- g$py$serotype(a)
+    if (inherits(s, "python.builtin.object")) {
+      # reticulate returns the Serotype namedtuple as a Python object; read
+      # each field by attribute.
+      vals <- lapply(fields, function(f) na_blank(reticulate::py_get_attr(s, f)))
+    } else {
+      # already converted to an R list (named or positional)
+      s <- as.list(s)
+      if (is.null(names(s)) && length(s) == length(fields)) names(s) <- fields
+      vals <- lapply(fields, function(f) na_blank(s[[f]]))
     }
-    s <- lapply(s, function(v) if (is.null(v) || identical(v, "")) NA_character_ else v)
-    data.frame(allele = a, s, stringsAsFactors = FALSE)
+    names(vals) <- fields
+    data.frame(allele = a, vals, stringsAsFactors = FALSE)
   })
   do.call(rbind, rows)
 }
