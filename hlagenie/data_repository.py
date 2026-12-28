@@ -28,7 +28,7 @@ def generate_gapped_tables(
         return db.load_gapped_tables(db_conn)
 
     # initialize pyard object
-    ard = pyard.init(imgt_version, load_mac=load_mac)
+    ard = pyard.init(imgt_version, load_mac=load_mac, config=config["pyard"])
 
     # initialize the dictionary to store all sequences
     gapped_seqs = {}
@@ -131,7 +131,7 @@ def generate_ungapped_tables(
         return db.load_ungapped_tables(db_conn)
 
     # initialize pyard object
-    ard = pyard.init(imgt_version, load_mac=load_mac)
+    ard = pyard.init(imgt_version, load_mac=load_mac, config=config["pyard"])
 
     # initialize the dictionary to store all sequences
     ungapped_seqs = {}

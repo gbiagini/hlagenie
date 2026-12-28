@@ -96,7 +96,9 @@ class GENIE:
                 allele = self.ard.redux(allele, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele = self.ard.redux(allele, "U2")
 
         # get the amino acid at the specified position
@@ -117,7 +119,9 @@ class GENIE:
                 allele = self.ard.redux(allele, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele = self.ard.redux(allele, "U2")
 
         # get the nucleotide at the specified position
@@ -138,7 +142,9 @@ class GENIE:
                 allele = self.ard.redux(allele, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele = self.ard.redux(allele, "U2")
 
         # get the amino acid substring
@@ -158,7 +164,9 @@ class GENIE:
                 allele = self.ard.redux(allele, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele = self.ard.redux(allele, "U2")
 
         # get the epitope string
@@ -181,14 +189,18 @@ class GENIE:
                 allele1 = self.ard.redux(allele1, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele1 = self.ard.redux(allele1, "U2")
         if allele2.count(":") > 1:
             try:
                 allele2 = self.ard.redux(allele2, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele2 = self.ard.redux(allele2, "U2")
 
         # get the amino acid at the specified position for each allele
@@ -221,28 +233,36 @@ class GENIE:
                 allele1donor = self.ard.redux(allele1donor, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele1donor = self.ard.redux(allele1donor, "U2")
         if allele2donor.count(":") > 1:
             try:
                 allele2donor = self.ard.redux(allele2donor, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele2donor = self.ard.redux(allele2donor, "U2")
         if allele1recip.count(":") > 1:
             try:
                 allele1recip = self.ard.redux(allele1recip, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele1recip = self.ard.redux(allele1recip, "U2")
         if allele2recip.count(":") > 1:
             try:
                 allele2recip = self.ard.redux(allele2recip, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele2recip = self.ard.redux(allele2recip, "U2")
 
         # check if donor is homozygous
@@ -301,7 +321,9 @@ class GENIE:
                 allele = self.ard.redux(allele, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele = self.ard.redux(allele, "U2")
 
         # get locus
@@ -324,7 +346,9 @@ class GENIE:
                 allele = self.ard.redux(allele, "U2")
             except AttributeError:
                 # add an ard object
-                self.ard = pyard.init(self.imgt_version, load_mac=self.load_mac)
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
                 allele = self.ard.redux(allele, "U2")
 
         # get locus

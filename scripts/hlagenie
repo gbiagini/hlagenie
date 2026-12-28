@@ -3,6 +3,7 @@ import argparse
 import sys
 import pyard
 import hlagenie
+from hlagenie.configs import config
 from hlagenie.misc import get_imgt_version
 
 
@@ -53,7 +54,7 @@ if __name__ == "__main__":
 
     imgt_version = get_imgt_version(args.imgt_version)
 
-    ard = pyard.init(imgt_version)
+    ard = pyard.init(imgt_version, config=config["pyard"])
 
     allele = ard.redux(args.allele, "U2")
     positions = args.positions

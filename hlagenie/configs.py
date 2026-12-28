@@ -4,6 +4,9 @@ config = {}
 
 config["imgt_version"] = "Latest"
 config["DEFAULT_CACHE_SIZE"] = 1000
+# py-ard settings. Ping mode renames some two-field alleles to another allele in
+# the same P group (C*01:11 to C*01:02), which loses full-protein differences.
+config["pyard"] = {"ping": False}
 config["loci"] = [
     "A",
     "B",
