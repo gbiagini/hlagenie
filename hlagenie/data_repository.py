@@ -2,15 +2,63 @@ import copy
 import functools
 import sqlite3
 import hlagenie.load
-from .load import (
-    load_sequence_alignment,
-    load_nucleotide_alignment,
-)
 from hlagenie.configs import config
 from hlagenie.smart_sort import smart_sort_comparator
 from . import db
-from .misc import find_gaps, regex_gen, coordinate, coordinate_end
+from .misc import (
+    find_gaps,
+    regex_gen,
+    coordinate,
+    coordinate_end,
+    kept_columns,
+    apply_columns,
+)
+from .load import load_alignment_txt, STATE_UNKNOWN, STATE_ABSENT
+from . import impute as impute_module
 import pyard  # for HLA nomenclature
+
+
+# column states that mean the residue was not read off a sequenced allele
+INCOMPLETE_STATES = frozenset(
+    {STATE_UNKNOWN, STATE_ABSENT, impute_module.STATE_IMPUTED}
+)
+
+# one alignment per locus and sequence type, kept for the life of the process
+# so that the gapped and ungapped builders do not fetch or impute twice
+_alignments = {}
+
+
+def locus_alignment(
+    imgt_version, locus: str, seqtype: str, imputed: bool, imputation_method: str
+):
+    """The text alignment of one locus, imputed if asked for
+
+    Imputation runs here, on full allele names at the full alignment width,
+    before any reduction to two fields: every record is available as a donor,
+    and the columns still line up with the reference.
+
+    :return: (sequences, states, confidences); confidences is None unless imputed
+    """
+
+    key = (imgt_version, locus, seqtype, imputed, imputation_method)
+    if key in _alignments:
+        return _alignments[key]
+
+    seqs, states = load_alignment_txt(imgt_version, locus, seqtype)
+
+    # DRB1 and DRB3/4/5 share a file; keep only this locus
+    keep = [a for a in seqs if a.split("*")[0] == locus]
+    seqs = {a: seqs[a] for a in keep}
+    states = {a: states[a] for a in keep}
+
+    confidences = None
+    if imputed:
+        seqs, states, confidences = impute_module.impute_locus(
+            seqs, states, imputation_method
+        )
+
+    _alignments[key] = (seqs, states, confidences)
+    return _alignments[key]
 
 
 def generate_gapped_tables(
@@ -36,19 +84,21 @@ def generate_gapped_tables(
     # retrieve multiple sequence alignment for each locus
     for locus in config["loci"]:
         # load the sequence alignment
-        multi_seq = load_sequence_alignment(
-            imgt_version, locus, imputed, imputation_method
+        seqs, states, confidences = locus_alignment(
+            imgt_version, locus, "prot", imputed, imputation_method
         )
 
         # turn the sequence alignment into a dictionary
 
         ## initialize a per-locus dictionary
         loc_seqs = {}
+        loc_states = {}
+        loc_conf = {}
 
         ## iterate through the sequence alignment
-        for record in multi_seq:
+        for record_id, sequence in seqs.items():
             ### use py-ard to get two-field allele
-            allele = ard.redux(record.id, "U2")
+            allele = ard.redux(record_id, "U2")
 
             # for DRB345, skip if not specific locus
             if allele.split("*")[0] != locus:
@@ -56,10 +106,20 @@ def generate_gapped_tables(
 
             ### only add allele if not already present to avoid overwriting with less complete sequence
             if allele not in loc_seqs.keys():
-                loc_seqs[allele] = str(record.seq)
+                loc_seqs[allele] = sequence
+                loc_states[allele] = states[record_id]
+                if confidences:
+                    loc_conf[allele] = confidences[record_id]
 
         # save the sequence alignment to the database
         db.save_dict(db_conn, f"{locus}_gapped", loc_seqs, ("allele", "seq"))
+        db.save_dict(
+            db_conn, f"{locus}_gapped_state", loc_states, ("allele", "state")
+        )
+        if loc_conf:
+            db.save_dict(
+                db_conn, f"{locus}_gapped_conf", loc_conf, ("allele", "confidence")
+            )
 
         # update overall dictionary
         gapped_seqs.update(loc_seqs)
@@ -139,29 +199,28 @@ def generate_ungapped_tables(
     # retrieve multiple sequence alignment for each locus
     for locus in config["loci"]:
         # load the sequence alignment
-        multi_seq = load_sequence_alignment(
-            imgt_version, locus, imputed, imputation_method
+        seqs, states, confidences = locus_alignment(
+            imgt_version, locus, "prot", imputed, imputation_method
         )
 
         # get the reference sequence
         ref_allele = config["refseq"][locus]
-        for record in multi_seq:
-            if ard.redux(record.id, "U2") == ref_allele:
-                ref_seq = str(record.seq)
+        for record_id, sequence in seqs.items():
+            if ard.redux(record_id, "U2") == ref_allele:
+                ref_seq = sequence
                 break
-
-        # get the gaps in the reference sequence
-        gaps = find_gaps(ref_seq)
 
         # turn the sequence alignment into a dictionary
 
         ## initialize a per-locus dictionary
         loc_seqs = {}
+        loc_states = {}
+        loc_conf = {}
 
         ## iterate through the sequence alignment
-        for record in multi_seq:
+        for record_id, sequence in seqs.items():
             ### use py-ard to get two-field allele
-            allele = ard.redux(record.id, "U2")
+            allele = ard.redux(record_id, "U2")
 
             # for DRB345, skip if not specific locus
             if allele.split("*")[0] != locus:
@@ -169,19 +228,24 @@ def generate_ungapped_tables(
 
             ### only add allele if not already present to avoid overwriting with less complete sequence
             if allele not in loc_seqs.keys():
-                #### remove gaps from the sequence (if actually a gap)
-                sequence = "".join(
-                    [
-                        char
-                        for i, char in enumerate(str(record.seq))
-                        if ((i not in gaps) or (char != "-"))
-                    ]
-                )
+                #### remove the reference gap columns from the sequence, and
+                #### cut the state and confidence to the same columns
+                columns = kept_columns(sequence, ref_seq)
 
-                loc_seqs[allele] = sequence
+                loc_seqs[allele] = apply_columns(sequence, columns)
+                loc_states[allele] = apply_columns(states[record_id], columns)
+                if confidences:
+                    loc_conf[allele] = apply_columns(confidences[record_id], columns)
 
         # save the sequence alignment to the database
         db.save_dict(db_conn, f"{locus}_ungapped", loc_seqs, ("allele", "seq"))
+        db.save_dict(
+            db_conn, f"{locus}_ungapped_state", loc_states, ("allele", "state")
+        )
+        if loc_conf:
+            db.save_dict(
+                db_conn, f"{locus}_ungapped_conf", loc_conf, ("allele", "confidence")
+            )
 
         # update overall dictionary
         ungapped_seqs.update(loc_seqs)
@@ -190,7 +254,7 @@ def generate_ungapped_tables(
 
 
 def generate_completed_table(
-    db_conn: sqlite3.Connection, locus: str, seqtype: str, seqs: dict
+    db_conn: sqlite3.Connection, locus: str, seqtype: str, seqs: dict, states: dict
 ):
     """
     Create table with list of allele with completed sequences
@@ -209,27 +273,13 @@ def generate_completed_table(
     if db.table_exists(db_conn, f"{locus}_completed_{seqtype}"):
         return db.load_set(db_conn, f"{locus}_completed_{seqtype}", ("allele"))
 
-    if seqtype == "prot":
-        # get the reference sequence
-        ref_allele = config["refseq"][locus]
-    else:
-        # get the reference sequence
-        ref_allele = config["refseq_full"][locus]
-
-    # get the reference sequence
-    ref_seq = seqs[ref_allele]
-
-    # get the gaps in the reference sequence
-    gaps = set(find_gaps(ref_seq))
-
-    # get the sequences for the locus
-    loc_seqs = {
-        allele: seq for allele, seq in seqs.items() if allele.split("*")[0] == locus
-    }
-
-    # initialize list to store completed alleles
+    # an allele is complete when every column of it has been sequenced, gaps
+    # and all; a deletion is known sequence, not missing sequence
     completed = [
-        allele for allele, seq in loc_seqs.items() if set(find_gaps(seq)) == gaps
+        allele
+        for allele in seqs
+        if allele.split("*")[0] == locus
+        and set(states[allele]).isdisjoint(INCOMPLETE_STATES)
     ]
 
     # remove null alleles
@@ -242,7 +292,7 @@ def generate_completed_table(
 
 
 def generate_incomplete_table(
-    db_conn: sqlite3.Connection, locus: str, seqtype: str, seqs: dict
+    db_conn: sqlite3.Connection, locus: str, seqtype: str, seqs: dict, states: dict
 ):
     """
     Create table with list of allele with incomplete sequences
@@ -261,27 +311,14 @@ def generate_incomplete_table(
     if db.table_exists(db_conn, f"{locus}_incomplete_{seqtype}"):
         return db.load_set(db_conn, f"{locus}_incomplete_{seqtype}", ("allele"))
 
-    if seqtype == "prot":
-        # get the reference sequence
-        ref_allele = config["refseq"][locus]
-    else:
-        # get the reference sequence
-        ref_allele = config["refseq_full"][locus]
-
-    # get the reference sequence
-    ref_seq = seqs[ref_allele]
-
-    # get the gaps in the reference sequence
-    gaps = len(find_gaps(ref_seq))
-
-    # limit to alleles in locus
-    loc_seqs = {
-        allele: seq for allele, seq in seqs.items() if allele.split("*")[0] == locus
-    }
-
-    # initialize list to store incomplete alleles
+    # an allele is incomplete when IPD-IMGT/HLA has not sequenced part of it.
+    # Classifying on gaps instead counted a deletion as missing sequence, which
+    # is how DQA1*02:01 came to be called incomplete over one deleted residue.
     incomplete = [
-        allele for allele, seq in loc_seqs.items() if len(find_gaps(seq)) > gaps
+        allele
+        for allele in seqs
+        if allele.split("*")[0] == locus
+        and not set(states[allele]).isdisjoint(INCOMPLETE_STATES)
     ]
 
     # remove null alleles
@@ -587,48 +624,50 @@ def generate_ungapped_nuc_tables(
     # retrieve multiple sequence alignment for each locus
     for locus in config["loci"]:
         # load the nucleotide sequence alignment
-        multi_seq = load_nucleotide_alignment(
-            imgt_version, locus, imputed, imputation_method
+        seqs, states, confidences = locus_alignment(
+            imgt_version, locus, "nuc", imputed, imputation_method
         )
 
         # get the reference sequence
         ref_allele = config["refseq_full"][locus]
-        for record in multi_seq:
-            if record.id == ref_allele:
-                ref_seq = str(record.seq)
-                break
-
-        # get the gaps in the reference sequence
-        gaps = find_gaps(ref_seq)
+        ref_seq = seqs[ref_allele]
 
         # turn the sequence alignment into a dictionary
 
         ## initialize a per-locus dictionary
         loc_seqs = {}
+        loc_states = {}
+        loc_conf = {}
 
         ## iterate through the sequence alignment
-        for record in multi_seq:
-            allele = record.id
-
+        for allele, sequence in seqs.items():
             # for DRB345, skip if not specific locus
             if allele.split("*")[0] != locus:
                 continue
 
             ### only add allele if not already present to avoid overwriting with less complete sequence
             if allele not in loc_seqs.keys():
-                #### remove gaps from the sequence (if actually a gap)
-                sequence = "".join(
-                    [
-                        char
-                        for i, char in enumerate(str(record.seq))
-                        if ((i not in gaps) or (char != "-"))
-                    ]
-                )
+                #### remove the reference gap columns from the sequence, and
+                #### cut the state and confidence to the same columns
+                columns = kept_columns(sequence, ref_seq)
 
-                loc_seqs[allele] = sequence
+                loc_seqs[allele] = apply_columns(sequence, columns)
+                loc_states[allele] = apply_columns(states[allele], columns)
+                if confidences:
+                    loc_conf[allele] = apply_columns(confidences[allele], columns)
 
         # save the sequence alignment to the database
         db.save_dict(db_conn, f"{locus}_ungapped_nuc", loc_seqs, ("allele", "seq"))
+        db.save_dict(
+            db_conn, f"{locus}_ungapped_nuc_state", loc_states, ("allele", "state")
+        )
+        if loc_conf:
+            db.save_dict(
+                db_conn,
+                f"{locus}_ungapped_nuc_conf",
+                loc_conf,
+                ("allele", "confidence"),
+            )
 
         # update overall dictionary
         ungapped_seqs.update(loc_seqs)
@@ -656,29 +695,39 @@ def generate_gapped_nuc_tables(
     # retrieve multiple sequence alignment for each locus
     for locus in config["loci"]:
         # load the sequence alignment
-        multi_seq = load_nucleotide_alignment(
-            imgt_version, locus, imputed, imputation_method
+        seqs, states, confidences = locus_alignment(
+            imgt_version, locus, "nuc", imputed, imputation_method
         )
 
         # turn the sequence alignment into a dictionary
 
         ## initialize a per-locus dictionary
         loc_seqs = {}
+        loc_states = {}
+        loc_conf = {}
 
         ## iterate through the sequence alignment
-        for record in multi_seq:
-            allele = record.id
-
+        for allele, sequence in seqs.items():
             # for DRB345, skip if not specific locus
             if allele.split("*")[0] != locus:
                 continue
 
             ### only add allele if not already present to avoid overwriting with less complete sequence
             if allele not in loc_seqs.keys():
-                loc_seqs[allele] = str(record.seq)
+                loc_seqs[allele] = sequence
+                loc_states[allele] = states[allele]
+                if confidences:
+                    loc_conf[allele] = confidences[allele]
 
         # save the sequence alignment to the database
         db.save_dict(db_conn, f"{locus}_gapped_nuc", loc_seqs, ("allele", "seq"))
+        db.save_dict(
+            db_conn, f"{locus}_gapped_nuc_state", loc_states, ("allele", "state")
+        )
+        if loc_conf:
+            db.save_dict(
+                db_conn, f"{locus}_gapped_nuc_conf", loc_conf, ("allele", "confidence")
+            )
 
         # update overall dictionary
         gapped_seqs.update(loc_seqs)

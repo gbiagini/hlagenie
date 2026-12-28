@@ -24,10 +24,11 @@ def create_db_connection(data_dir, imgt_version, imputed, imputation_method):
     # set database filename
     if imputed:
         db_filename = (
-            f"{data_dir}/hlagenie-{imgt_version}-imputed-{imputation_method}.db"
+            f"{data_dir}/hlagenie-{imgt_version}-imputed-{imputation_method}"
+            f"-f{config['cache_format']}.db"
         )
     else:
-        db_filename = f"{data_dir}/hlagenie-{imgt_version}.db"
+        db_filename = f"{data_dir}/hlagenie-{imgt_version}-f{config['cache_format']}.db"
 
     # Check if imgt_version is valid
     # if not pathlib.Path(db_filename).exists():
@@ -238,6 +239,28 @@ def set_user_version(connection: sqlite3.Connection, version: int):
 
 
 # TODO: combine load_gapped_tables and load_gapped_nuc_tables
+def load_locus_tables(
+    connection: sqlite3.Connection, suffix: str, column: str = "seq"
+) -> dict:
+    """Load one per-locus table family into a single dictionary
+
+    :param connection: db connection of type sqlite.Connection
+    :param suffix: table name after the locus, e.g. "ungapped_state"
+    :param column: name of the value column
+    :return: dict keyed by allele
+    """
+
+    values = {}
+    for loc in config["loci"]:
+        values.update(
+            load_dict(
+                connection, table_name=f"{loc}_{suffix}", columns=("allele", column)
+            )
+        )
+
+    return values
+
+
 def load_gapped_tables(connection: sqlite3.Connection):
     """
     Return a dictionary of gapped sequence tables

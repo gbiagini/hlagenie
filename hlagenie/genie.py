@@ -9,6 +9,7 @@ from . import db  # for database operations
 from . import data_repository as dr  # for data repository operations
 from .load import load_latest_version  # get most updated version of IMGT database
 from .configs import config  # for configurations
+from . import impute  # for inferring unsequenced residues
 
 
 class GENIE:
@@ -39,9 +40,10 @@ class GENIE:
         self.imgt_version = imgt_version
 
         # make sure imputation method is valid
-        if imputation_method not in ["nearest", "nearest10", "nearest10_weighted"]:
+        if imputation_method not in impute.METHODS:
             raise ValueError(
-                "Invalid imputation method specified, must be nearest or nearest10"
+                "Invalid imputation method specified, must be one of "
+                + ", ".join(impute.METHODS)
             )
 
         # create database connection to SQLite database
@@ -74,6 +76,69 @@ class GENIE:
             self.ards = dr.generate_gapped_ard_table(self.db_connection, self.seqs)
             self.xrds = dr.generate_gapped_xrd_table(self.db_connection, self.seqs)
 
+        # length of the leader peptide for each locus, from the reference allele
+        self.leader_lengths = {
+            locus: len(self.full_seqs[ref_allele]) - len(self.seqs[ref_allele])
+            for locus, ref_allele in config["refseq"].items()
+        }
+
+        # per-column state of each sequence: "." sequenced, "*" not sequenced,
+        # "i" imputed, "X" absent. Without this an unsequenced residue reads as
+        # a gap and is counted as a mismatch.
+        suffix = "ungapped_state" if self.ungap else "gapped_state"
+        self.full_states = db.load_locus_tables(self.db_connection, suffix, "state")
+        self.nuc_states = db.load_locus_tables(
+            self.db_connection,
+            "ungapped_nuc_state" if self.ungap else "gapped_nuc_state",
+            "state",
+        )
+        self.states = {
+            allele: state[self.leader_lengths[allele.split("*")[0]] :]
+            for allele, state in self.full_states.items()
+        }
+
+    def isUnknown(self, allele: str, position: int, seqtype: str = "prot") -> bool:
+        """
+        Check whether IPD-IMGT/HLA has not sequenced a position of an allele
+
+        An imputed position counts as unknown: the residue is inferred, not
+        observed.
+
+        :param allele: The allele to check
+        :param position: The position to check, in IPD-IMGT/HLA numbering
+        :param seqtype: "prot" for the mature protein, "full" to include the leader
+        :return: True if the position is not sequenced or is imputed
+        """
+
+        allele = self._reduce(allele)
+        states = self.full_states if seqtype == "full" else self.states
+
+        if allele not in states:
+            raise KeyError(f"{allele} is not in the database")
+
+        index = position - 1 if position > 0 else position
+        try:
+            state = states[allele][index]
+        except IndexError:
+            raise IndexError(f"Position {position} is outside {allele}")
+
+        return state in ("*", impute.STATE_IMPUTED, "X")
+
+    def _reduce(self, allele: str) -> str:
+        """Reduce an allele to the two-field key the tables are stored under"""
+
+        if allele.count(":") > 1:
+            try:
+                return self.ard.redux(allele, "U2")
+            except AttributeError:
+                # add an ard object
+                self.ard = pyard.init(
+                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
+                )
+                return self.ard.redux(allele, "U2")
+
+        return allele
+
     def __del__(self):
         """Close the db connection, when HLAGenie instance goes away
 
@@ -82,12 +147,48 @@ class GENIE:
         if hasattr(self, "db_connection") and self.db_connection:
             self.db_connection.close()
 
+    def _residue(self, allele: str, position: int):
+        """
+        Get the amino acid at a position of an allele already reduced to its key
+
+        Positions follow the IPD-IMGT/HLA convention: the mature protein is
+        numbered from 1, the leader peptide from -1 backwards, and there is no
+        position 0.
+
+        :param allele: The allele (as stored) to get the amino acid from
+        :param position: The position to get the amino acid from
+        :return: The amino acid at the specified position
+        """
+
+        mature = self.seqs[allele]
+        leader = self.leader_lengths[allele.split("*")[0]]
+
+        # bool is a subclass of int, but is not a position
+        if isinstance(position, bool) or not isinstance(position, int):
+            # ValueError for every invalid position, so callers catch one type
+            raise ValueError(  # noqa: TRY004
+                f"{allele}: position {position!r} is not valid; "
+                "positions must be integers"
+            )
+
+        if position == 0 or position < -leader or position > len(mature):
+            raise ValueError(
+                f"{allele}: position {position} is not valid; valid positions "
+                f"are -{leader}..-1 and 1..{len(mature)}"
+            )
+
+        if position < 0:
+            return self.full_seqs[allele][leader + position]
+
+        return mature[position - 1]
+
     def getAA(self, allele: str, position: int):
         """
         Get the amino acid at a specific position in an allele
 
         :param allele: The allele to get the amino acid from
-        :param position: The position to get the amino acid from
+        :param position: The position to get the amino acid from. Positive for
+            the mature protein, negative for the leader peptide, never 0
         :return: The amino acid at the specified position
         """
 
@@ -102,7 +203,7 @@ class GENIE:
                 allele = self.ard.redux(allele, "U2")
 
         # get the amino acid at the specified position
-        return self.seqs[allele][position - 1]
+        return self._residue(allele, position)
 
     def getNuc(self, allele: str, position: int):
         """Get the nucleotide at a specific position in an allele
@@ -124,8 +225,21 @@ class GENIE:
                 )
                 allele = self.ard.redux(allele, "U2")
 
+        # nucleotide positions start at 1
+        nuc_seq = self.nuc_seqs[allele]
+        if (
+            isinstance(position, bool)
+            or not isinstance(position, int)
+            or position < 1
+            or position > len(nuc_seq)
+        ):
+            raise ValueError(
+                f"{allele}: nucleotide position {position!r} is not valid; "
+                f"valid positions are 1..{len(nuc_seq)}"
+            )
+
         # get the nucleotide at the specified position
-        return self.nuc_seqs[allele][position - 1]
+        return nuc_seq[position - 1]
 
     def getPeptide(self, allele: str, start: int, stop: int):
         """
@@ -133,9 +247,12 @@ class GENIE:
 
         :param allele: The allele to get the amino acid substring from
         :param start: The position to start the substring
-        :param stop: The position to end the substring
+        :param stop: The position to end the substring (inclusive)
         :return: The amino acid substring from the specified positions
         """
+
+        if start > stop:
+            raise ValueError(f"start position {start} is after stop position {stop}")
 
         if allele.count(":") > 1:
             try:
@@ -147,8 +264,14 @@ class GENIE:
                 )
                 allele = self.ard.redux(allele, "U2")
 
-        # get the amino acid substring
-        return self.seqs[allele][start - 1 : stop]
+        # get the amino acid substring; there is no position 0 between -1 and 1
+        return "".join(
+            [
+                self._residue(allele, position)
+                for position in range(start, stop + 1)
+                if position != 0 or start == 0 or stop == 0
+            ]
+        )
 
     def getEpitope(self, allele: str, positions: list[int]):
         """
@@ -171,7 +294,7 @@ class GENIE:
 
         # get the epitope string
         return "_".join(
-            [f"{position}{self.seqs[allele][position-1]}" for position in positions]
+            [f"{position}{self._residue(allele, position)}" for position in positions]
         )
 
     def isPositionMismatched(self, allele1: str, allele2: str, position: int):
@@ -184,28 +307,18 @@ class GENIE:
         :return: True if the alleles have a mismatch at the specified position, False otherwise
         """
 
-        if allele1.count(":") > 1:
-            try:
-                allele1 = self.ard.redux(allele1, "U2")
-            except AttributeError:
-                # add an ard object
-                self.ard = pyard.init(
-                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
-                )
-                allele1 = self.ard.redux(allele1, "U2")
-        if allele2.count(":") > 1:
-            try:
-                allele2 = self.ard.redux(allele2, "U2")
-            except AttributeError:
-                # add an ard object
-                self.ard = pyard.init(
-                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
-                )
-                allele2 = self.ard.redux(allele2, "U2")
+        allele1 = self._reduce(allele1)
+        allele2 = self._reduce(allele2)
 
         # get the amino acid at the specified position for each allele
         aa1 = self.getAA(allele1, position)
         aa2 = self.getAA(allele2, position)
+
+        # a position IPD-IMGT/HLA has not sequenced is not a difference; it is
+        # an absence of evidence, and counting it as a mismatch is what made
+        # hlagenie-match report 70 mismatches between C*01:11 and C*01:02
+        if self.isUnknown(allele1, position) or self.isUnknown(allele2, position):
+            return False
 
         # check if the amino acids are the same
         return not (aa1 == aa2)
@@ -228,42 +341,10 @@ class GENIE:
         :param position: The position to check
         :return: The number of amino acid mismatches between the two alleles at the specified position
         """
-        if allele1donor.count(":") > 1:
-            try:
-                allele1donor = self.ard.redux(allele1donor, "U2")
-            except AttributeError:
-                # add an ard object
-                self.ard = pyard.init(
-                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
-                )
-                allele1donor = self.ard.redux(allele1donor, "U2")
-        if allele2donor.count(":") > 1:
-            try:
-                allele2donor = self.ard.redux(allele2donor, "U2")
-            except AttributeError:
-                # add an ard object
-                self.ard = pyard.init(
-                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
-                )
-                allele2donor = self.ard.redux(allele2donor, "U2")
-        if allele1recip.count(":") > 1:
-            try:
-                allele1recip = self.ard.redux(allele1recip, "U2")
-            except AttributeError:
-                # add an ard object
-                self.ard = pyard.init(
-                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
-                )
-                allele1recip = self.ard.redux(allele1recip, "U2")
-        if allele2recip.count(":") > 1:
-            try:
-                allele2recip = self.ard.redux(allele2recip, "U2")
-            except AttributeError:
-                # add an ard object
-                self.ard = pyard.init(
-                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
-                )
-                allele2recip = self.ard.redux(allele2recip, "U2")
+        allele1donor = self._reduce(allele1donor)
+        allele2donor = self._reduce(allele2donor)
+        allele1recip = self._reduce(allele1recip)
+        allele2recip = self._reduce(allele2recip)
 
         # check if donor is homozygous
         donor_homozygous = False
@@ -275,6 +356,15 @@ class GENIE:
         aa2_donor = self.getAA(allele2donor, position)
         aa1_recip = self.getAA(allele1recip, position)
         aa2_recip = self.getAA(allele2recip, position)
+
+        # a position that IPD-IMGT/HLA has not sequenced in any of the four
+        # alleles cannot be scored, so report no mismatch rather than a
+        # difference that may not exist
+        if any(
+            self.isUnknown(allele, position)
+            for allele in (allele1donor, allele2donor, allele1recip, allele2recip)
+        ):
+            return 0
 
         # count mismatches between donor and recipient
         mm_count = self.countAAMismatches(aa1_donor, aa2_donor, aa1_recip, aa2_recip)
@@ -368,11 +458,11 @@ class GENIE:
 
         if seqtype == "prot":
             return dr.generate_incomplete_table(
-                self.db_connection, locus, seqtype, self.seqs
+                self.db_connection, locus, seqtype, self.seqs, self.states
             )
         elif seqtype == "nuc":
             return dr.generate_incomplete_table(
-                self.db_connection, locus, seqtype, self.nuc_seqs
+                self.db_connection, locus, seqtype, self.nuc_seqs, self.nuc_states
             )
         else:
             print("Invalid sequence type specified")
@@ -388,11 +478,11 @@ class GENIE:
 
         if seqtype == "prot":
             return dr.generate_completed_table(
-                self.db_connection, locus, seqtype, self.seqs
+                self.db_connection, locus, seqtype, self.seqs, self.states
             )
         elif seqtype == "nuc":
             return dr.generate_completed_table(
-                self.db_connection, locus, seqtype, self.nuc_seqs
+                self.db_connection, locus, seqtype, self.nuc_seqs, self.nuc_states
             )
         else:
             print("Invalid sequence type specified")

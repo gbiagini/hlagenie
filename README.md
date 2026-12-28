@@ -93,12 +93,30 @@ genie.nuc_seqs # full nucleotide sequences
 
 To get a given amino acid (or nucleotide) position from a given HLA allele, you can use the `getAA` or `getNuc` functions. These functions are 1-indexed to match standard IMGT/HLA database nomenclature.
 
-For this and following functions, if a three- or four-field allele name is passed, a call is made to `py-ard` to reduce to the two-field level.
+For this and following functions, if a three- or four-field allele name is passed, a call is made to `py-ard` to reduce to the two-field level. `py-ard` ping mode is turned off, so an allele is never renamed to another allele in its P group.
 
 ```python
 genie.getAA("A*01:01",1) # returns "G"
 genie.getNuc("A*01:01",1) # returns "A"
 ```
+
+Amino acid positions follow the IPD-IMGT/HLA convention:
+
+- The mature protein is numbered from 1.
+- The leader peptide is numbered with negative positions. Position -1 is the last leader residue.
+- There is no position 0.
+- Residues that an allele has inserted relative to the locus reference sequence do not have a position and are not returned. Positions after an insertion keep their IPD-IMGT/HLA numbers.
+- Residues of a C-terminal extension are numbered on from the last reference position.
+
+```python
+genie.getAA("A*01:01",-1) # returns "A", the last residue of the leader peptide
+genie.getAA("A*01:01",-24) # returns "M", the first residue of the leader peptide
+genie.getAA("A*01:01",0) # raises ValueError
+```
+
+Position 0, a position before the start of the leader peptide, and a position past the end of the allele raise a `ValueError`. Nucleotide positions start at 1; `getNuc` raises a `ValueError` for any other position.
+
+These rules apply to the default ungapped sequences. With `ungap = False`, positions count alignment columns from the start of the mature protein.
 
 #### Retrieve amino acid substring from mature protein sequence
 
@@ -106,6 +124,7 @@ To get a given amino acid substring from a given HLA allele, you can use the `ge
 
 ```python
 genie.getPeptide("A*01:01",1,10) # returns "GSHSMRYFFT"
+genie.getPeptide("A*01:01",-2,3) # returns "WAGSH" (leader positions -2 and -1, then mature positions 1 to 3)
 ```
 
 #### Retrieve epitope from mature protein sequence
@@ -255,6 +274,71 @@ Alternatively, you can use the `--ard` or `--xrd` flags to get the mismatches be
 hlagenie-match --recip-geno "A*01:01+A*01:02" --donor-geno "A*02:01+A*01:02" --ard # returns 24
 hlagenie-match --recip-geno "A*01:01+A*01:02" --donor-geno "A*02:01+A*01:02" --xrd # returns 29
 ```
+
+## Unsequenced residues
+
+IPD-IMGT/HLA has not sequenced every allele over its whole length. The
+alignment files mark those columns `*`, and HLAGenie keeps that mark rather
+than storing a gap, so an absence of evidence is never read as a difference.
+
+```python
+genie.isUnknown("C*01:11", 1)  # True: C*01:11 is typed over the ARD only
+genie.isUnknown("C*01:02", 1)  # False
+```
+
+`isPositionMismatched`, `countAAMismatchesAllele` and `countAAMismatches`
+report no mismatch at a position either allele is missing. Before this,
+`hlagenie-match C*01:11 C*01:02` reported 70 mismatches where the alignment
+shows one; it now reports one. `listIncompletes` and `listCompletes`
+likewise classify on what was sequenced, so a deletion no longer makes an
+allele incomplete.
+
+## Imputed sequences
+
+With `imputed=True`, HLAGenie infers the unsequenced residues from the other
+alleles at the locus. It computes them itself; it no longer downloads
+precomputed files.
+
+```python
+genie = hlagenie.init("3660", imputed=True, imputation_method="segment_knn")
+```
+
+Four rules hold for every method:
+
+- a sequenced residue is never altered,
+- a column the allele does not have is never filled,
+- an allele with an expression suffix (N, L, S, C, A or Q) is not imputed, so
+  its unsequenced columns stay unknown, and
+- no allele is dropped.
+
+Every filled column is flagged, so `isUnknown` still returns `True` for an
+imputed residue and mismatch counts stay honest. Each one also carries a
+confidence in `[0, 1]`.
+
+`imputation_method` is one of `nearest`, `nearest10`, `nearest10_weighted`
+(reimplementations of the schemes published in `gbiagini/hla-imputed-sequences`)
+or `segment_knn`, which picks donors separately for each unsequenced block,
+weights them by a kernel on sequence distance, and weights up donors sharing
+the allele's first field.
+
+Scored against residues that release 3.66.0 has since sequenced, imputing
+3.40.0 and 3.53.0 (258,037 residues, 1,933 two-field allele clusters):
+
+| Method | Accuracy |
+|---|---|
+| `segment_knn` | 99.891% |
+| `nearest10_weighted` | 99.884% |
+| `nearest10` | 99.883% |
+| `nearest` | 99.830% |
+| family consensus (baseline) | 99.751% |
+| copy the reference (baseline) | 96.38% |
+
+`segment_knn` beats `nearest` by 0.061 percentage points (95% CI 0.043 to
+0.082) and the family consensus by 0.140 (95% CI 0.110 to 0.173), on a
+bootstrap clustered by two-field allele. Against `nearest10` the difference
+is 0.009 percentage points (95% CI -0.001 to 0.019), which is not a
+meaningful gap: choose `segment_knn` for its calibrated confidence rather
+than for its accuracy.
 
 ## Feature requests
 

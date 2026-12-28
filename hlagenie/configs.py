@@ -4,6 +4,8 @@ config = {}
 
 config["imgt_version"] = "Latest"
 config["DEFAULT_CACHE_SIZE"] = 1000
+# format of the cached tables; increase when the content of a table changes
+config["cache_format"] = 5
 # py-ard settings. Ping mode renames some two-field alleles to another allele in
 # the same P group (C*01:11 to C*01:02), which loses full-protein differences.
 config["pyard"] = {"ping": False}
@@ -102,3 +104,14 @@ config["ungapped_mature_tables"] = [
 config["ungapped_nuc_tables"] = [f"{locus}_ungapped_nuc" for locus in config["loci"]]
 config["gapped_nuc_tables"] = [f"{locus}_gapped_nuc" for locus in config["loci"]]
 config["position_tables"] = [f"{locus}_position" for locus in config["loci"]]
+# per-column state: "." sequenced, "*" not sequenced, "i" imputed, "X" absent
+config["gapped_state_tables"] = [f"{locus}_gapped_state" for locus in config["loci"]]
+config["ungapped_state_tables"] = [
+    f"{locus}_ungapped_state" for locus in config["loci"]
+]
+config["gapped_nuc_state_tables"] = [
+    f"{locus}_gapped_nuc_state" for locus in config["loci"]
+]
+config["ungapped_nuc_state_tables"] = [
+    f"{locus}_ungapped_nuc_state" for locus in config["loci"]
+]
