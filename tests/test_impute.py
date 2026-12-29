@@ -173,3 +173,30 @@ def test_unknown_method_is_rejected():
     seqs, states = parsed()
     with pytest.raises(ValueError):
         impute_locus(seqs, states, "not_a_method")
+
+
+GAP_ALIGNMENT = """
+ ZZ*01:01:01        MAC ..DEF
+ ZZ*01:02:01        --- WY---
+ ZZ*01:03:01        *** ..***
+ ZZ*01:04:01        --- ..***
+ ZZ*01:05:01        *** ..---
+ ZZ*01:06:01        --* WY---
+ ZZ*01:07:01        --. ..***
+ ZZ*01:08:01        --- -----
+"""
+
+
+def test_reference_gap_beside_unsequenced_residue_is_unsequenced():
+    seqs, states = parse_alignment_txt(GAP_ALIGNMENT.splitlines())
+
+    # the file prints "." at a reference gap even where nothing was sequenced
+    assert states["ZZ*01:03:01"] == "********"
+    assert states["ZZ*01:04:01"] == "...*****"
+    assert states["ZZ*01:05:01"] == "*****..."
+    # sequenced on both sides: the gap is real, written "." or "-"
+    assert states["ZZ*01:01:01"] == states["ZZ*01:08:01"] == "........"
+    # a known insertion stays, and so does a deleted reference residue
+    assert states["ZZ*01:06:01"] == "..*....."
+    assert states["ZZ*01:07:01"] == "...*****"
+    assert seqs["ZZ*01:03:01"] == "--------"

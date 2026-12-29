@@ -41,6 +41,11 @@ longer treated as a gap, and imputed sequences are computed locally.
 - The cache file name carries a format number, so a cache written by an
   earlier version is not reused. The first call after upgrading rebuilds it.
   Missing state or imputation confidence tables also trigger a rebuild.
+- A reference-gap column beside an unsequenced residue is unsequenced. The
+  alignment files print `.` there whether or not the allele was sequenced, so
+  the gap does not show that an insertion is missing. `compareAlleles` lists
+  such a site under `undetermined_indels`, and imputation infers it. The same
+  holds for an extension when the other allele is unsequenced at its end.
 
 ### Added
 

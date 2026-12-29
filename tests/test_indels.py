@@ -181,6 +181,16 @@ def test_extension(frame):
     assert [(i.allele1, i.allele2) for i in result.indels] == [("=", "X:8extAC")]
 
 
+def test_extension_beside_an_unsequenced_end_is_undetermined(frame):
+    extended = ("MKAC---DEFGGHAC", "." * 15)
+    unsequenced = ("MKAC---DEFG----", "...........**XX")
+    result = compare(frame, unsequenced, extended)
+    assert result.indels == []
+    assert [(i.allele1, i.allele2) for i in result.undetermined_indels] == [
+        ("?", "X:8extAC")
+    ]
+
+
 @pytest.fixture
 def genie(monkeypatch):
     # build the object without downloading anything

@@ -135,6 +135,27 @@ STATE_ABSENT = "X"
 # matches the allele name that starts a row of an alignment file
 ALLELE_ROW = re.compile(r"^[A-Z0-9]+\*\d")
 
+GAP_RUN = re.compile(r"\.+")
+
+
+def _mark_unsequenced_gaps(row: str, reference: str) -> str:
+    """Mark reference gap columns beside an unsequenced residue as unsequenced
+
+    A gap where the reference has a residue is a deletion the file states
+    outright, so it is left alone.
+    """
+
+    # "-" at a reference gap is a gap too
+    chars = ["." if c == "-" and r == "." else c for c, r in zip(row, reference)]
+    row = "".join(chars)
+    for run in GAP_RUN.finditer(row):
+        start, stop = run.span()
+        if STATE_UNKNOWN in (row[start - 1 : start], row[stop : stop + 1]):
+            for column in range(start, stop):
+                if reference[column] == ".":
+                    chars[column] = STATE_UNKNOWN
+    return "".join(chars)
+
 
 def parse_alignment_txt(lines, gap_char: str = "-"):
     """Parse an IPD-IMGT/HLA ``alignments/*.txt`` file.
@@ -142,6 +163,10 @@ def parse_alignment_txt(lines, gap_char: str = "-"):
     The text alignments, unlike the MSF alignments, distinguish a residue that
     was never sequenced ("*") from a true gap ("."). That distinction is what
     lets HLAGenie tell "unknown" from "deleted".
+
+    The files print "." where the reference has a gap even if the row was not
+    sequenced there, so a gap next to an unsequenced residue does not show that
+    an insertion is missing. Those columns are returned as unsequenced.
 
     Rows are returned at a single width: the longest row in the file. A row
     that stops early does so because the protein (or CDS) ends there, which
@@ -180,7 +205,7 @@ def parse_alignment_txt(lines, gap_char: str = "-"):
     seqs = {}
     states = {}
     for allele in order:
-        row = rows[allele].ljust(width, STATE_ABSENT)
+        row = _mark_unsequenced_gaps(rows[allele].ljust(width, STATE_ABSENT), reference)
 
         sequence = []
         state = []

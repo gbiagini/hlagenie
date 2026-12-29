@@ -417,7 +417,11 @@ def _compare_site(frame, site, allele1, allele2) -> str:
             if residues1 == residues2:
                 continue
             if any(
-                not residues and _ended_before(frame, states, first)
+                not residues
+                and (
+                    _ended_before(frame, states, first)
+                    or _end_not_sequenced(frame, states, first)
+                )
                 for residues, states in ((residues1, states1), (residues2, states2))
             ):
                 undetermined = True
@@ -450,11 +454,21 @@ def _ended_before(frame, states: str, column: int) -> bool:
     return states[column] == STATE_ABSENT
 
 
+def _end_not_sequenced(frame, states: str, column: int) -> bool:
+    """Whether a column is past the reference and the end of it is unsequenced
+
+    Whether the protein extends beyond the reference is then not known.
+    """
+
+    past_end = frame.index_at[column] == len(frame.residues)
+    return past_end and states[frame.ref_columns[-1]] == STATE_UNKNOWN
+
+
 def _describe(frame, events, states: str, site) -> str:
     if events:
         return ";".join(event.label for event in events)
     known = states[site[0] : site[1]]
-    if STATE_UNKNOWN in known:
+    if STATE_UNKNOWN in known or _end_not_sequenced(frame, states, site[0]):
         return NOT_SEQUENCED
     if _ended_before(frame, states, site[0]):
         return PROTEIN_ENDED

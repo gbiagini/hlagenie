@@ -163,3 +163,18 @@ def test_partial_alignment_cache_is_rebuilt(family):
                 conn.execute(f"CREATE TABLE {name}{suffix} (allele TEXT)")
             assert dr._alignment_cached(conn, family, False) == (suffix != "")
             assert dr._alignment_cached(conn, family, True) == (suffix == "_conf")
+
+
+def test_insertion_site_not_sequenced_is_undetermined(genie):
+    """DQB1*06:01:02 is unsequenced on both sides of the exon 5 site"""
+    result = genie.compareAlleles("DQB1*06:01:01:01", "DQB1*06:01:02")
+
+    assert result.indels == []
+    assert ("DQB1:226_227insPQGPPPAG", "?") in [
+        (i.allele1, i.allele2) for i in result.undetermined_indels
+    ]
+    # sequenced on both sides, so the absence is known
+    known = genie.compareAlleles("DQB1*05:03:01:01", "DQB1*05:03:01:03")
+    assert [(i.allele1, i.allele2) for i in known.indels] == [
+        ("DQB1:226_227insPQGPPPAG", "=")
+    ]
