@@ -33,6 +33,12 @@ longer treated as a gap, and imputed sequences are computed locally.
 
 ### Added
 
+- `compareAlleles(allele1, allele2)`: substitutions and indels between two
+  alleles as separate lists, numbered on the locus reference sequence.
+- `listIndels(locus, csv_path=None)`: every indel of a locus, with the records
+  that carry it. Both use HGVS-style labels such as `C:300_301insAVLAVL`. With
+  `imputed=True` both use the inferred sequence, cached like the other tables,
+  and mark what rests on it.
 - `isUnknown(allele, position)`: whether IPD-IMGT/HLA has sequenced a
   position. An imputed residue counts as unknown, since it is inferred
   rather than observed.

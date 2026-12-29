@@ -10,6 +10,8 @@ from . import data_repository as dr  # for data repository operations
 from .load import load_latest_version  # get most updated version of IMGT database
 from .configs import config  # for configurations
 from . import impute  # for inferring unsequenced residues
+from . import indels  # for insertions and deletions
+from .misc import coordinate, regex_gen  # for finding the mature protein
 
 
 class GENIE:
@@ -38,6 +40,8 @@ class GENIE:
             imgt_version = load_latest_version()
 
         self.imgt_version = imgt_version
+        self.imputed = imputed
+        self.imputation_method = imputation_method
 
         # make sure imputation method is valid
         if imputation_method not in impute.METHODS:
@@ -396,6 +400,108 @@ class GENIE:
             mm_count += 1
 
         return mm_count
+
+    def _load_records(self, locus: str):
+        """Every record of a locus as aligned, and the numbering of its columns"""
+
+        if locus not in config["loci"]:
+            raise ValueError(f"{locus} is not one of {', '.join(config['loci'])}")
+
+        # built on first use; most callers never need the full alignment
+        cache = self.__dict__.setdefault("_record_cache", {})
+        if locus not in cache:
+            seqs, states = dr.generate_record_tables(
+                self.db_connection,
+                self.imgt_version,
+                locus,
+                self.imputed,
+                self.imputation_method,
+            )
+            ref_two_field = config["refseq"][locus]
+            reference = self._find_record(ref_two_field, seqs)
+            ref_seq = seqs[reference]
+            start = coordinate(ref_seq, regex_gen(config["first_ten"][ref_two_field]))
+            frame = indels.ReferenceFrame(locus, ref_seq, start)
+            cache[locus] = (seqs, states, reference, frame)
+
+        return cache[locus]
+
+    @staticmethod
+    def _find_record(allele: str, seqs: dict) -> str:
+        """The record a name stands for: itself, or the first one under it
+
+        The first record in the alignment file is the lowest-numbered name. A
+        name without an expression suffix never stands for a suffixed record.
+        """
+
+        if allele in seqs:
+            return allele
+
+        suffix = allele[-1] if allele[-1].isalpha() else ""
+        prefix = allele.removesuffix(suffix) + ":"
+        below = [name for name in seqs if name.startswith(prefix)]
+        for name in below:
+            if (name[-1] if name[-1].isalpha() else "") == suffix:
+                return name
+
+        hint = f"; did you mean {', '.join(below[:3])}?" if below else ""
+        raise KeyError(f"{allele} is not in the alignment{hint}")
+
+    def compareAlleles(self, allele1: str, allele2: str) -> indels.AlleleComparison:
+        """
+        List the differences between two alleles of one locus
+
+        Substitutions and indels are separate lists, both numbered on the
+        locus reference sequence. A deleted residue is an indel, never a
+        substitution. Positions not sequenced in either allele are listed, not
+        counted as matches.
+
+        A full allele name is compared as it is. A shorter name stands for the
+        first allele under it, so DQB1*05:03 means DQB1*05:03:01:01; the result
+        carries the full names used.
+
+        With imputed=True the inferred sequence is compared, and each result
+        that rests on it is marked. What could not be inferred, such as an
+        allele with an expression suffix, is still listed as unsequenced.
+
+        :param allele1: The first allele to compare
+        :param allele2: The second allele to compare
+        :return: The substitutions, indels and positions not compared
+        """
+
+        locus = allele1.split("*")[0]
+        if allele2.split("*")[0] != locus:
+            raise ValueError(f"{allele1} and {allele2} are not of the same locus")
+
+        seqs, states, reference, frame = self._load_records(locus)
+        record1 = self._find_record(allele1, seqs)
+        record2 = self._find_record(allele2, seqs)
+
+        return indels.compare(
+            frame,
+            reference,
+            record1,
+            (seqs[record1], states[record1]),
+            record2,
+            (seqs[record2], states[record2]),
+        )
+
+    def listIndels(self, locus: str, csv_path=None) -> list[indels.IndelSummary]:
+        """
+        List every indel of a locus relative to its reference sequence
+
+        :param locus: The locus to list the indels of
+        :param csv_path: Also write the list to this file
+        :return: One entry per distinct indel, with the records that carry it
+        """
+
+        seqs, states, reference, frame = self._load_records(locus)
+        rows = indels.summarize(frame, reference, self.imgt_version, seqs, states)
+
+        if csv_path is not None:
+            indels.write_indels_csv(rows, csv_path)
+
+        return rows
 
     def getARD(self, allele: str):
         """

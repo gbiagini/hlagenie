@@ -275,6 +275,65 @@ hlagenie-match --recip-geno "A*01:01+A*01:02" --donor-geno "A*02:01+A*01:02" --a
 hlagenie-match --recip-geno "A*01:01+A*01:02" --donor-geno "A*02:01+A*01:02" --xrd # returns 29
 ```
 
+## Insertions and deletions
+
+`compareAlleles` lists the differences between two alleles of one locus.
+Substitutions and indels are separate lists, both numbered on the locus
+reference sequence, so an indel never shifts a later position.
+
+```python
+result = genie.compareAlleles("C*04:82", "C*17:01")
+
+result.record1, result.record2  # ("C*04:82:01", "C*17:01:01:02")
+[s.label for s in result.substitutions][-3:]  # ["V306A", "M308I", "C309H"]
+[(i.allele1, i.allele2) for i in result.indels]
+# [("C:300_301insAVL", "C:300_301insAVLAVL")]
+```
+
+- A two- or three-field name stands for the first allele under it in the
+  alignment file. A full name is compared exactly. This matters because
+  records that share a two-field name can differ by an indel, as
+  `DQB1*05:03:01:01` and `DQB1*05:03:01:03` do.
+- Each side of an indel is described against the locus reference: a label,
+  `=` for the reference form, `?` for not sequenced, or `ended` where the
+  protein stops earlier.
+- `undetermined_indels`, `unsequenced1` and `unsequenced2` list what could not
+  be compared. `ends1` and `ends2` give the first position missing from a
+  protein that stops early.
+- With `imputed=True` the inferred sequence is compared as well. Every
+  substitution and indel that rests on it has `imputed` set, and `imputed1` and
+  `imputed2` list the inferred positions. An allele with an expression suffix
+  is never imputed, so its gaps in coverage are still listed as unsequenced.
+
+The sequences are saved in the cache database the first time a locus is used,
+and read back after that. The database lives in the system temporary folder,
+which the system may clear; pass `data_dir` to `init` to keep it.
+
+`listIndels` lists every indel of a locus with the records that carry it, and
+can write the list as CSV.
+
+```python
+genie.listIndels("DQB1", "indels_DQB1.csv")
+```
+
+| Label | Meaning |
+|---|---|
+| `C:300_301insAVLAVL` | AVLAVL inserted between positions 300 and 301 |
+| `DQA1:G56del` | reference residue G56 deleted |
+| `A:-24_-22del` | positions -24 to -22 deleted |
+| `B:338extACKA` | ACKA added after the last reference position, 338 |
+| `DQB1:226_227insPQGPPPAX` | `X` is an inserted residue that was not sequenced |
+
+The wording follows HGVS protein nomenclature, but the labels are not valid
+HGVS: positions are IPD-IMGT/HLA mature protein positions, a repeat is written
+`ins` rather than `dup`, and an insertion beside a deletion is two events. An
+event keeps the place IPD-IMGT/HLA aligned it to; `equivalent_first` and
+`equivalent_last` give the range of labels that describe the same protein.
+
+`isPositionMismatched`, `countAAMismatchesAllele` and `hlagenie-match` still
+count a deleted residue as a mismatch, so their totals can be higher than the
+number of substitutions listed here.
+
 ## Unsequenced residues
 
 IPD-IMGT/HLA has not sequenced every allele over its whole length. The

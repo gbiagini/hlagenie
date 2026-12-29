@@ -61,6 +61,42 @@ def locus_alignment(
     return _alignments[key]
 
 
+def generate_record_tables(
+    db_conn: sqlite3.Connection, imgt_version, locus: str, imputed, imputation_method
+):
+    """
+    Create tables with the aligned sequence of every record of a locus
+
+    Unlike the other tables these keep full allele names and every alignment
+    column, because records that share a two-field name can differ by an indel.
+    They are built once and then read back. An imputed database is a separate
+    file for each release and method, so the two kinds never mix.
+
+    :param db_conn: The database connection object
+    :param imgt_version: The version of the IMGT/HLA database
+    :param locus: The locus to load
+    :param imputed: whether to infer the unsequenced residues
+    :param imputation_method: the method to infer them with
+    :return: tuple of (sequences, states), both dicts keyed by full allele name
+        in the order of the alignment file
+    """
+
+    names = [f"{locus}_record", f"{locus}_record_state"]
+    if db.tables_exist(db_conn, names):
+        return (
+            db.load_dict(db_conn, names[0], ("allele", "seq")),
+            db.load_dict(db_conn, names[1], ("allele", "state")),
+        )
+
+    seqs, states, _ = locus_alignment(
+        imgt_version, locus, "prot", imputed, imputation_method
+    )
+    db.save_dict(db_conn, names[0], seqs, ("allele", "seq"))
+    db.save_dict(db_conn, names[1], states, ("allele", "state"))
+
+    return seqs, states
+
+
 def generate_gapped_tables(
     db_conn: sqlite3.Connection, imgt_version, imputed, imputation_method, load_mac: bool = True
 ):
