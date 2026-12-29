@@ -212,6 +212,10 @@ class GENIE:
     def getNuc(self, allele: str, position: int):
         """Get the nucleotide at a specific position in an allele
 
+        Alleles that share a two-field name can differ in nucleotide sequence,
+        so a full name is looked up as it is. A shorter name stands for the
+        first allele under it, so A*01:01 means A*01:01:01:01.
+
         :param allele: The allele to get the nucleotide from
         :type allele: str
         :param position: The position to get the nucleotide from
@@ -219,15 +223,12 @@ class GENIE:
         :return: The nucleotide at the specified position
         """
 
-        if allele.count(":") > 1:
-            try:
-                allele = self.ard.redux(allele, "U2")
-            except AttributeError:
-                # add an ard object
-                self.ard = pyard.init(
-                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
-                )
-                allele = self.ard.redux(allele, "U2")
+        if allele not in self.nuc_seqs:
+            # remember the answer: finding it scans every name
+            found = self.__dict__.setdefault("_nuc_names", {})
+            if allele not in found:
+                found[allele] = self._find_record(allele, self.nuc_seqs)
+            allele = found[allele]
 
         # nucleotide positions start at 1
         nuc_seq = self.nuc_seqs[allele]

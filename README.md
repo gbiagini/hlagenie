@@ -95,6 +95,8 @@ To get a given amino acid (or nucleotide) position from a given HLA allele, you 
 
 For this and following functions, if a three- or four-field allele name is passed, a call is made to `py-ard` to reduce to the two-field level. `py-ard` ping mode is turned off, so an allele is never renamed to another allele in its P group.
 
+`getNuc` is the exception. Alleles that share a two-field name can differ in nucleotide sequence, so it looks up a full name as it is. A shorter name stands for the first allele under it: `A*01:01` means `A*01:01:01:01`.
+
 ```python
 genie.getAA("A*01:01",1) # returns "G"
 genie.getNuc("A*01:01",1) # returns "A"

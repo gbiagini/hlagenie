@@ -59,6 +59,9 @@ longer treated as a gap, and imputed sequences are computed locally.
 
 ### Fixed
 
+- `getNuc` raised `KeyError` for most alleles, `A*01:01` and `A*01:01:01:01`
+  among them. A full name now returns its own sequence, and a shorter name
+  stands for the first allele under it.
 - A negative position indexed the string from the end and returned a wrong
   residue with no error. Position 0, an out-of-range position and a
   non-integer position now raise `ValueError`.

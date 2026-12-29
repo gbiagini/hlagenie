@@ -125,3 +125,22 @@ def test_indels_are_not_mismatches(genie):
 )
 def test_count_ignores_gaps(genie, donor, recipient, expected):
     assert genie.countAAMismatches(*donor, *recipient) == expected
+
+
+def test_getnuc_names(genie):
+    genie.nuc_seqs = {
+        "X*01:01:01:01": "ATG",
+        "X*01:01:01:02": "CTG",
+        "X*01:02:01N": "GTG",
+        "X*01:02:02": "TTG",
+    }
+
+    # a full name is its own sequence, a shorter one the first under it
+    assert genie.getNuc("X*01:01:01:02", 1) == "C"
+    assert genie.getNuc("X*01:01", 1) == "A"
+    assert genie.getNuc("X*01:01:01", 1) == "A"
+    # an expression suffix is never dropped or added
+    assert genie.getNuc("X*01:02", 1) == "T"
+    assert genie.getNuc("X*01:02N", 1) == "G"
+    with pytest.raises(KeyError, match="X\\*01:03"):
+        genie.getNuc("X*01:03", 1)
