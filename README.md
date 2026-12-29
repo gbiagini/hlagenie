@@ -359,7 +359,7 @@ alleles at the locus. It computes them itself; it no longer downloads
 precomputed files.
 
 ```python
-genie = hlagenie.init("3660", imputed=True, imputation_method="segment_knn")
+genie = hlagenie.init("3660", imputed=True)
 ```
 
 Four rules hold for every method:
@@ -376,7 +376,7 @@ confidence in `[0, 1]`.
 
 `imputation_method` is one of `nearest`, `nearest10`, `nearest10_weighted`
 (reimplementations of the schemes published in `gbiagini/hla-imputed-sequences`)
-or `segment_knn`, which picks donors separately for each unsequenced block,
+or `segment_knn`, the default, which picks donors separately for each unsequenced block,
 weights them by a kernel on sequence distance, and weights up donors sharing
 the allele's first field.
 

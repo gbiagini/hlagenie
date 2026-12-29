@@ -28,7 +28,7 @@ class GENIE:
         cache_size: int = config["DEFAULT_CACHE_SIZE"],
         ungap: bool = True,
         imputed: bool = False,
-        imputation_method: str = "nearest",
+        imputation_method: str = "segment_knn",
     ):
         # set values for needed variables
         self._data_dir = data_dir

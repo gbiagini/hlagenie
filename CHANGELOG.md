@@ -31,7 +31,8 @@ longer treated as a gap, and imputed sequences are computed locally.
 - `listIncompletes` and `listCompletes` classify on what was sequenced. A
   plain deletion no longer makes an allele incomplete.
 - With `imputed=True`, sequences are computed by `hlagenie.impute` instead of
-  downloaded from `gbiagini/hla-imputed-sequences`.
+  downloaded from `gbiagini/hla-imputed-sequences`. The default
+  `imputation_method` is `segment_knn`, not `nearest`.
 - The cache file name carries a format number, so a cache written by an
   earlier version is not reused. The first call after upgrading rebuilds it.
 

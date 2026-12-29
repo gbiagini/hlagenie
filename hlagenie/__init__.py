@@ -11,7 +11,7 @@ def init(
     cache_size: int = config["DEFAULT_CACHE_SIZE"],
     ungap: bool = True,
     imputed: bool = False,
-    imputation_method: str = "nearest",
+    imputation_method: str = "segment_knn",
 ):
     from .genie import GENIE
 
