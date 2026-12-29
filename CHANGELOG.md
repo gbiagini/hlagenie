@@ -21,9 +21,11 @@ longer treated as a gap, and imputed sequences are computed locally.
   two-field alleles to another allele in the same P group, so `C*01:11`
   became `C*01:02`. At release 3.66.0 that affected 119 records covering 117
   two-field names, and the folded allele had no key at all. Reported upstream
-  as `nmdp-bioinformatics/py-ard#419`. With ping off, U2 still drops
-  the N or Q suffix for 47 records in this release. Imputation checks
-  the full record name before reduction.
+  as `nmdp-bioinformatics/py-ard#419`. U2 reduction keeps an expression
+  suffix unless the alleles under the two-field name carry different ones,
+  as A\*24:02 does with L and Q. No single suffix applies then, so none is
+  kept: 47 records under 13 names in this release. Imputation checks the
+  full record name before reduction.
 - Allele mismatch counts skip unobserved sites and reference-gap columns,
   including differences between two insertions. On IPD-IMGT/HLA 3.66.0,
   `hlagenie-match -i 3660 --allele1 'C*01:11' --allele2 'C*01:02'`
