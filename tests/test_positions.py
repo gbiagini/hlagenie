@@ -34,6 +34,7 @@ def genie():
     # build the object without downloading anything
     g = object.__new__(GENIE)
     g.db_connection = None
+    g.ungap = True
     g.full_seqs = {"X*01:01": "MKACDE", "X*02:01": "MKACDEGH"}
     g.seqs = {"X*01:01": "ACDE", "X*02:01": "ACDEGH"}
     g.nuc_seqs = {"X*01:01": "ATGAAA"}
@@ -104,6 +105,8 @@ def test_invalid_nucleotide_positions_raise(genie, position):
 
 
 def test_indels_are_not_mismatches(genie):
+    genie.full_seqs["X*03:01"] = "MKA-DE"
+    genie.full_states["X*03:01"] = "......"
     genie.seqs["X*03:01"] = "A-DE"
     genie.states["X*03:01"] = "...."
 
@@ -144,3 +147,25 @@ def test_getnuc_names(genie):
     assert genie.getNuc("X*01:02N", 1) == "G"
     with pytest.raises(KeyError, match="X\\*01:03"):
         genie.getNuc("X*01:03", 1)
+
+
+@pytest.mark.parametrize("position", [0, -3, 5, 1.0, "1", True, None])
+def test_unknown_and_peptide_validate_positions(genie, position):
+    with pytest.raises(ValueError):
+        genie.isUnknown("X*01:01", position)
+    with pytest.raises(ValueError):
+        genie.getPeptide("X*01:01", position, 2)
+    with pytest.raises(ValueError):
+        genie.getPeptide("X*01:01", 1, position)
+
+
+def test_unknown_uses_leader_states(genie):
+    allele = "X*01:01"
+    genie.full_states[allele] = "*....i"
+    assert genie.isUnknown(allele, -2)
+    assert not genie.isUnknown(allele, -1)
+    assert not genie.isUnknown(allele, 1)
+    assert genie.isUnknown(allele, 4)
+    assert genie.isUnknown(allele, 1, "full")
+    assert not genie.isUnknown(allele, -1, "full")
+    assert genie.isUnknown(allele, 6, "full")

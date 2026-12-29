@@ -21,20 +21,24 @@ longer treated as a gap, and imputed sequences are computed locally.
   two-field alleles to another allele in the same P group, so `C*01:11`
   became `C*01:02`. At release 3.66.0 that affected 119 records covering 117
   two-field names, and the folded allele had no key at all. Reported upstream
-  as `nmdp-bioinformatics/py-ard#419`.
-- Mismatch counts ignore positions neither allele has sequenced.
-  `hlagenie-match C*01:11 C*01:02` reports 1 mismatch, not 70.
-- Mismatch counts no longer include indels. A deleted residue counted as a
-  mismatch, and `hlagenie-match`, which reads the gapped alignment, also
-  counted each inserted residue: `DQB1*05:01` against `DQB1*05:292`, which
-  differ only by an insertion, gave 8 and now gives 0.
-- `listIncompletes` and `listCompletes` classify on what was sequenced. A
-  plain deletion no longer makes an allele incomplete.
+  as `nmdp-bioinformatics/py-ard#419`. With ping off, U2 still drops
+  the N or Q suffix for 47 records in this release. Imputation checks
+  the full record name before reduction.
+- Allele mismatch counts skip unobserved sites and reference-gap columns,
+  including differences between two insertions. On IPD-IMGT/HLA 3.66.0,
+  `hlagenie-match -i 3660 --allele1 'C*01:11' --allele2 'C*01:02'`
+  reports one substitution. The 70 unequal alignment columns include
+  unsequenced sites. The eight unequal columns for `DQB1*05:01` and
+  `DQB1*05:292` are all part of an insertion, giving zero substitutions.
+- `listIncompletes` and `listCompletes` classify unsuffixed alleles over
+  all reference positions, including the leader. A known deletion counts
+  as observed. Both modes ignore insertion columns and terminal padding.
 - With `imputed=True`, sequences are computed by `hlagenie.impute` instead of
   downloaded from `gbiagini/hla-imputed-sequences`. The default
   `imputation_method` is `segment_knn`, not `nearest`.
 - The cache file name carries a format number, so a cache written by an
   earlier version is not reused. The first call after upgrading rebuilds it.
+  Missing state or imputation confidence tables also trigger a rebuild.
 
 ### Added
 
@@ -49,10 +53,10 @@ longer treated as a gap, and imputed sequences are computed locally.
   rather than observed.
 - `hlagenie.impute`, which fills unsequenced residues from the other alleles
   at the locus. `imputation_method` is one of `nearest`, `nearest10`,
-  `nearest10_weighted` (the schemes published in
-  `gbiagini/hla-imputed-sequences`) or `segment_knn`, which picks donors per
-  unsequenced block, weights them by a kernel on sequence distance, and
-  weights up donors sharing the allele's first field.
+  `nearest10_weighted` (based on `gbiagini/hla-imputed-sequences`, with
+  the weighted vote adapted to favor closer donors) or `segment_knn`,
+  which selects donors for each unsequenced block and weights them by
+  sequence distance and whether they share the allele's first field.
 - A confidence in `[0, 1]` for every imputed column.
 - Negative positions address the leader peptide. `getAA("C*01:02", -1)`
   returns the last leader residue.
@@ -83,9 +87,10 @@ longer treated as a gap, and imputed sequences are computed locally.
 ### Verification
 
 Checked against HLAtools 2.0.0 at IPD-IMGT/HLA 3.66.0, all eleven loci:
-8,457,848 mature and leader positions compared, none disagreeing. The same
-comparison before this release found 9,645 disagreeing positions across 210
-alleles.
+8,457,506 mature positions with matching labels and 710,933 leader
+positions showed no residue disagreements. Another 342 mature positions
+had no corresponding HLAtools label. Before the fix there were 9,645
+mature residue disagreements across 210 alleles.
 
 Imputation was scored by masked cross-validation on 3.66.0, with masks drawn
 from the real unsequenced patterns and folds split by two-field name, so no

@@ -3,9 +3,13 @@
 These build a cache for release 3.66.0, so they need the network.
 """
 
+import sqlite3
+from contextlib import closing
+
 import pytest
 
 import hlagenie
+from hlagenie import data_repository as dr
 from hlagenie.impute import STATE_IMPUTED, has_expression_suffix
 
 
@@ -88,3 +92,74 @@ def test_imputation_changes_no_known_residue():
     assert imputed_columns > 0
     # an imputed residue is still not an observation
     assert filled.isUnknown("C*01:11", 1)
+
+
+def test_observed_leader_substitution(genie):
+    donor, recipient = "DQB1*05:263", "DQB1*05:01"
+    assert not genie.isUnknown(donor, -1)
+    assert genie.isPositionMismatched(donor, recipient, -1)
+    assert genie.countAAMismatchesAllele(donor, donor, recipient, recipient, -1) == 1
+
+
+@pytest.fixture(scope="module")
+def gapped():
+    return hlagenie.init("3660", ungap=False)
+
+
+def test_two_insertions_do_not_add_a_substitution(gapped):
+    one, two = "C*17:42", "C*17:43"
+    # The CLI iterates over these same mature alignment columns.
+    positions = range(1, len(gapped.seqs[one]) + 1)
+    assert sum(gapped.isPositionMismatched(one, two, p) for p in positions) == 2
+    assert (
+        sum(gapped.countAAMismatchesAllele(one, one, two, two, p) for p in positions)
+        == 2
+    )
+    assert gapped.getAA(one, 339) != gapped.getAA(two, 339)
+    assert not gapped.isPositionMismatched(one, two, 339)
+    assert not gapped.isPositionMismatched(one, "C*01:02", 339)
+
+
+def test_coverage_includes_leader(genie):
+    assert "A*02:374" in genie.listIncompletes("A")
+    assert "A*02:374" not in genie.listCompletes("A")
+
+
+@pytest.mark.parametrize("gapped_first", [False, True])
+@pytest.mark.parametrize("seqtype", ["prot", "nuc"])
+def test_classifications_independent_of_cache_order(
+    genie, gapped, monkeypatch, gapped_first, seqtype
+):
+    first, second = (gapped, genie) if gapped_first else (genie, gapped)
+
+    def classifications(instance, connection):
+        monkeypatch.setattr(instance, "db_connection", connection)
+        return (
+            set(instance.listCompletes("C", seqtype)),
+            set(instance.listIncompletes("C", seqtype)),
+            set(instance.listExtendeds("C", seqtype)),
+        )
+
+    with closing(sqlite3.connect(":memory:")) as shared:
+        results = classifications(first, shared)
+        assert classifications(second, shared) == results
+    with closing(sqlite3.connect(":memory:")) as fresh:
+        assert classifications(second, fresh) == results
+
+    complete, incomplete, extended = results
+    assert complete and incomplete and complete.isdisjoint(incomplete)
+    assert not any(a == "C*17:01" or a.startswith("C*17:01:") for a in extended)
+    if seqtype == "prot":
+        assert "C*01:02" in complete
+        assert "C*01:11" in incomplete
+        assert extended
+
+
+@pytest.mark.parametrize("family", ["gapped", "ungapped", "gapped_nuc", "ungapped_nuc"])
+def test_partial_alignment_cache_is_rebuilt(family):
+    with closing(sqlite3.connect(":memory:")) as conn:
+        for suffix in ("", "_state", "_conf"):
+            for name in dr.config[f"{family}_tables"]:
+                conn.execute(f"CREATE TABLE {name}{suffix} (allele TEXT)")
+            assert dr._alignment_cached(conn, family, False) == (suffix != "")
+            assert dr._alignment_cached(conn, family, True) == (suffix == "_conf")

@@ -6,7 +6,6 @@ from hlagenie.configs import config
 from hlagenie.smart_sort import smart_sort_comparator
 from . import db
 from .misc import (
-    find_gaps,
     regex_gen,
     coordinate,
     coordinate_end,
@@ -97,6 +96,15 @@ def generate_record_tables(
     return seqs, states
 
 
+def _alignment_cached(db_conn, family: str, imputed: bool) -> bool:
+    """An interrupted build can leave sequences without their companion tables."""
+    names = config[f"{family}_tables"]
+    required = names + config[f"{family}_state_tables"]
+    if imputed:
+        required.extend(f"{name}_conf" for name in names)
+    return db.tables_exist(db_conn, required)
+
+
 def generate_gapped_tables(
     db_conn: sqlite3.Connection, imgt_version, imputed, imputation_method, load_mac: bool = True
 ):
@@ -108,7 +116,7 @@ def generate_gapped_tables(
     """
 
     # check if the tables exist so as to not rebuild if unnecessary
-    if db.tables_exist(db_conn, config["gapped_tables"]):
+    if _alignment_cached(db_conn, "gapped", imputed):
         return db.load_gapped_tables(db_conn)
 
     # initialize pyard object
@@ -223,7 +231,7 @@ def generate_ungapped_tables(
     """
 
     # check if the tables exist so as to not rebuild if unnecessary
-    if db.tables_exist(db_conn, config["ungapped_tables"]):
+    if _alignment_cached(db_conn, "ungapped", imputed):
         return db.load_ungapped_tables(db_conn)
 
     # initialize pyard object
@@ -289,138 +297,59 @@ def generate_ungapped_tables(
     return ungapped_seqs
 
 
-def generate_completed_table(
-    db_conn: sqlite3.Connection, locus: str, seqtype: str, seqs: dict, states: dict
+def _reference(locus: str, seqtype: str, seqs: dict) -> str:
+    names = config["refseq" if seqtype == "prot" else "refseq_full"]
+    return seqs[names[locus]]
+
+
+def generate_coverage_table(
+    db_conn: sqlite3.Connection,
+    locus: str,
+    seqtype: str,
+    seqs: dict,
+    states: dict,
+    *,
+    complete: bool,
 ):
+    """Classify unsuffixed alleles over the full reference, including the leader.
+
+    Both alignment modes share the same reference residues. Ignore insertion
+    columns and padding beyond the reference, but retain known deletions.
     """
-    Create table with list of allele with completed sequences
+    category = "completed" if complete else "incomplete"
+    table = f"{locus}_{category}_{seqtype}"
+    if db.table_exists(db_conn, table):
+        return db.load_set(db_conn, table, "allele")
 
-    :param db_conn: SQLite3 database connection object to HLAGenie database
-    :type db_conn: sqlite3.Connection
-    :param locus: HLA locus to generate completed table for
-    :type locus: str
-    :param seqtype: sequence type to generate completed table for
-    :type seqtype: str
-    :param seqs: dictionary of sequences
-    :type seqs: dict
-    :return: list of alleles with completed sequences
-    """
+    reference = _reference(locus, seqtype, seqs)
+    columns = [i for i, residue in enumerate(reference) if residue != "-"]
+    alleles = []
+    for allele, state in states.items():
+        if not allele.startswith(f"{locus}*") or allele[-1].isalpha():
+            continue
+        observed = all(state[i] not in INCOMPLETE_STATES for i in columns)
+        if observed == complete:
+            alleles.append(allele)
 
-    if db.table_exists(db_conn, f"{locus}_completed_{seqtype}"):
-        return db.load_set(db_conn, f"{locus}_completed_{seqtype}", ("allele"))
-
-    # an allele is complete when every column of it has been sequenced, gaps
-    # and all; a deletion is known sequence, not missing sequence
-    completed = [
-        allele
-        for allele in seqs
-        if allele.split("*")[0] == locus
-        and set(states[allele]).isdisjoint(INCOMPLETE_STATES)
-    ]
-
-    # remove null alleles
-    completed = [allele for allele in completed if not allele[-1].isalpha()]
-
-    # save the list to the database
-    db.save_set(db_conn, f"{locus}_completed_{seqtype}", set(completed), ("allele"))
-
-    return completed
-
-
-def generate_incomplete_table(
-    db_conn: sqlite3.Connection, locus: str, seqtype: str, seqs: dict, states: dict
-):
-    """
-    Create table with list of allele with incomplete sequences
-
-    :param db_conn: SQLite3 database connection object to HLAGenie database
-    :type db_conn: sqlite3.Connection
-    :param locus: HLA locus to generate incomplete table for
-    :type locus: str
-    :param seqtype: sequence type to generate incomplete table for
-    :type seqtype: str
-    :param seqs: dictionary of sequences
-    :type seqs: dict
-    :return: list of alleles with incomplete sequences
-    """
-
-    if db.table_exists(db_conn, f"{locus}_incomplete_{seqtype}"):
-        return db.load_set(db_conn, f"{locus}_incomplete_{seqtype}", ("allele"))
-
-    # an allele is incomplete when IPD-IMGT/HLA has not sequenced part of it.
-    # Classifying on gaps instead counted a deletion as missing sequence, which
-    # is how DQA1*02:01 came to be called incomplete over one deleted residue.
-    incomplete = [
-        allele
-        for allele in seqs
-        if allele.split("*")[0] == locus
-        and not set(states[allele]).isdisjoint(INCOMPLETE_STATES)
-    ]
-
-    # remove null alleles
-    incomplete = [allele for allele in incomplete if not allele[-1].isalpha()]
-
-    # save the list to the database
-    db.save_set(db_conn, f"{locus}_incomplete_{seqtype}", set(incomplete), ("allele"))
-
-    return incomplete
+    db.save_set(db_conn, table, set(alleles), "allele")
+    return alleles
 
 
 def generate_extended_table(
-    db_conn: sqlite3.Connection, locus: str, seqtype: str, ungap: bool, seqs: dict
+    db_conn: sqlite3.Connection, locus: str, seqtype: str, seqs: dict
 ):
-    """
-    Create table with list of allele with extended sequences
+    """Only residues beyond the last reference residue extend a sequence."""
+    table = f"{locus}_extended_{seqtype}"
+    if db.table_exists(db_conn, table):
+        return db.load_set(db_conn, table, "allele")
 
-    :param db_conn: SQLite3 database connection object to HLAGenie database
-    :type db_conn: sqlite3.Connection
-    :param locus: HLA locus to generate extended table for
-    :type locus: str
-    :param seqtype: sequence type to generate extended table for
-    :type seqtype: str
-    :param ungap: whether ungapped sequences were used
-    :type ungap: bool
-    :param seqs: dictionary of sequences
-    :type seqs: dict
-    :return: list of alleles with extended sequences
-    """
-
-    if db.table_exists(db_conn, f"{locus}_extended_{seqtype}"):
-        return db.load_set(db_conn, f"{locus}_extended_{seqtype}", ("allele"))
-
-    if seqtype == "prot":
-        # get the reference sequence
-        ref_allele = config["refseq"][locus]
-    else:
-        # get the reference sequence
-        ref_allele = config["refseq_full"][locus]
-
-    # get the reference sequence
-    ref_seq = seqs[ref_allele]
-
-    # limit to alleles in locus
-    loc_seqs = {
-        allele: seq for allele, seq in seqs.items() if allele.split("*")[0] == locus
-    }
-
-    # check if ungap=True was used
-    if ungap:
-        # get the length of the reference sequence
-        ref_len = len(ref_seq)
-
-        # initialize list to store extended alleles
-        extended = [allele for allele, seq in loc_seqs.items() if len(seq) > ref_len]
-    else:
-        # get the gaps in the reference sequence
-        gaps = len(find_gaps(ref_seq))
-        # initialize list to store extended alleles
-        extended = [
-            allele for allele, seq in loc_seqs.items() if len(find_gaps(seq)) < gaps
-        ]
-
-    # save the list to the database
-    db.save_set(db_conn, f"{locus}_extended_{seqtype}", set(extended), ("allele"))
-
+    end = len(_reference(locus, seqtype, seqs).rstrip("-"))
+    extended = [
+        allele
+        for allele, seq in seqs.items()
+        if allele.startswith(f"{locus}*") and seq[end:].strip("-")
+    ]
+    db.save_set(db_conn, table, set(extended), "allele")
     return extended
 
 
@@ -650,7 +579,7 @@ def generate_ungapped_nuc_tables(
     :return: dictionary of ungapped nucleotide sequences
     """
     # check if the tables exist so as to not rebuild if unnecessary
-    if db.tables_exist(db_conn, config["ungapped_nuc_tables"]):
+    if _alignment_cached(db_conn, "ungapped_nuc", imputed):
         return db.load_ungapped_nuc_tables(db_conn)
 
 
@@ -722,7 +651,7 @@ def generate_gapped_nuc_tables(
     """
 
     # check if the tables exist so as to not rebuild if unnecessary
-    if db.tables_exist(db_conn, config["gapped_nuc_tables"]):
+    if _alignment_cached(db_conn, "gapped_nuc", imputed):
         return db.load_gapped_nuc_tables(db_conn)
 
     # initialize the dictionary to store all sequences

@@ -26,6 +26,8 @@ indel and difference that rests on it has ``imputed`` set.
 Nothing here does any I/O except :func:`write_indels_csv`.
 """
 
+from __future__ import annotations
+
 import csv
 import itertools
 from dataclasses import asdict, dataclass, field, fields, replace

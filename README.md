@@ -332,27 +332,34 @@ HGVS: positions are IPD-IMGT/HLA mature protein positions, a repeat is written
 event keeps the place IPD-IMGT/HLA aligned it to; `equivalent_first` and
 `equivalent_last` give the range of labels that describe the same protein.
 
-`isPositionMismatched`, `countAAMismatches`, `countAAMismatchesAllele` and
-`hlagenie-match` count substitutions only. An inserted or deleted residue is
-never a mismatch.
+`isPositionMismatched`, `countAAMismatchesAllele` and `hlagenie-match`
+score substitutions at reference positions. In gapped mode this excludes
+reference-gap columns even when both alleles carry different inserted
+residues. The lower-level `countAAMismatches` takes four residue characters
+and ignores gaps. It has no alignment or coverage information.
 
 ## Unsequenced residues
 
-IPD-IMGT/HLA has not sequenced every allele over its whole length. The
-alignment files mark those columns `*`, and HLAGenie keeps that mark rather
-than storing a gap, so an absence of evidence is never read as a difference.
+IPD-IMGT/HLA marks unsequenced columns with `*`. HLAGenie displays these
+as gaps and stores the coverage state separately. Use `isUnknown` to
+distinguish an unsequenced residue from a known deletion. It uses the
+same position numbering as `getAA`, including negative leader positions.
 
 ```python
-genie.isUnknown("C*01:11", 1)  # True: C*01:11 is typed over the ARD only
+genie.isUnknown("C*01:11", 1)  # True
 genie.isUnknown("C*01:02", 1)  # False
 ```
 
-`isPositionMismatched`, `countAAMismatchesAllele` and `countAAMismatches`
-report no mismatch at a position either allele is missing. Before this,
-`hlagenie-match C*01:11 C*01:02` reported 70 mismatches where the alignment
-shows one; it now reports one. `listIncompletes` and `listCompletes`
-likewise classify on what was sequenced, so a deletion no longer makes an
-allele incomplete.
+Pair and genotype mismatch counts skip a site if any participating
+allele has an unknown, absent or inferred residue there. For example,
+`hlagenie-match -i 3660 --allele1 'C*01:11' --allele2 'C*01:02'`
+reports one substitution among the observed mature positions.
+
+`listCompletes` and `listIncompletes` classify unsuffixed alleles over all
+reference positions, including the protein leader. A known deletion counts
+as observed. Insertions and padding after the reference end do not affect
+coverage. `listExtendeds` requires a residue beyond the last reference
+position. Both alignment modes use the same rules.
 
 ## Imputed sequences
 
@@ -377,10 +384,12 @@ imputed residue and mismatch counts stay honest. Each one also carries a
 confidence in `[0, 1]`.
 
 `imputation_method` is one of `nearest`, `nearest10`, `nearest10_weighted`
-(reimplementations of the schemes published in `gbiagini/hla-imputed-sequences`)
-or `segment_knn`, the default, which picks donors separately for each unsequenced block,
-weights them by a kernel on sequence distance, and weights up donors sharing
-the allele's first field.
+or `segment_knn` (the default). The first three methods are based on
+`gbiagini/hla-imputed-sequences`. The weighted method here uses closeness
+(1 minus distance, with a small positive floor) so closer donors contribute
+more. `segment_knn` picks donors separately for each unsequenced block,
+weights them by a kernel on sequence distance and gives more weight to
+donors sharing the allele's first field.
 
 Scored against residues that release 3.66.0 has since sequenced, imputing
 3.40.0 and 3.53.0 (258,037 residues, 1,933 two-field allele clusters):

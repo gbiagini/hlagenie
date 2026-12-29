@@ -17,8 +17,9 @@ Every filled column gets a confidence in [0, 1] and its state becomes
 :data:`STATE_IMPUTED`, so a caller can always tell an inferred residue from a
 sequenced one.
 
-``nearest``, ``nearest10`` and ``nearest10_weighted`` reproduce the schemes
-published in ``gbiagini/hla-imputed-sequences``. ``segment_knn`` is this
+``nearest``, ``nearest10`` and ``nearest10_weighted`` are based on the schemes
+published in ``gbiagini/hla-imputed-sequences``. The weighted variant here
+uses closeness instead of distance. ``segment_knn`` is this
 package's own method; :func:`impute_locus` explains how it differs.
 """
 

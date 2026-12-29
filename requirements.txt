@@ -1,4 +1,5 @@
 biopython>=1.81
+numpy>=1.21
 requests>=2.31.0
 toml>=0.10.2
 py-ard>=1.0.0

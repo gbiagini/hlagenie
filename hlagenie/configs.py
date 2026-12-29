@@ -5,7 +5,7 @@ config = {}
 config["imgt_version"] = "Latest"
 config["DEFAULT_CACHE_SIZE"] = 1000
 # format of the cached tables; increase when the content of a table changes
-config["cache_format"] = 5
+config["cache_format"] = 6
 # py-ard settings. Ping mode renames some two-field alleles to another allele in
 # the same P group (C*01:11 to C*01:02), which loses full-protein differences.
 config["pyard"] = {"ping": False}

@@ -110,23 +110,17 @@ class GENIE:
 
         :param allele: The allele to check
         :param position: The position to check, in IPD-IMGT/HLA numbering
-        :param seqtype: "prot" for the mature protein, "full" to include the leader
+        :param seqtype: "prot" for the mature protein, "full" to count positive
+            positions from the start of the leader. Negative positions always
+            count backwards from the end of the leader.
         :return: True if the position is not sequenced or is imputed
         """
 
         allele = self._reduce(allele)
-        states = self.full_states if seqtype == "full" else self.states
-
-        if allele not in states:
-            raise KeyError(f"{allele} is not in the database")
-
-        index = position - 1 if position > 0 else position
-        try:
-            state = states[allele][index]
-        except IndexError:
-            raise IndexError(f"Position {position} is outside {allele}")
-
-        return state in ("*", impute.STATE_IMPUTED, "X")
+        if seqtype not in ("prot", "full"):
+            raise ValueError("seqtype must be 'prot' or 'full'")
+        index = self._full_index(allele, position, full=seqtype == "full")
+        return self.full_states[allele][index] in ("*", impute.STATE_IMPUTED, "X")
 
     def _reduce(self, allele: str) -> str:
         """Reduce an allele to the two-field key the tables are stored under"""
@@ -151,21 +145,11 @@ class GENIE:
         if hasattr(self, "db_connection") and self.db_connection:
             self.db_connection.close()
 
-    def _residue(self, allele: str, position: int):
-        """
-        Get the amino acid at a position of an allele already reduced to its key
-
-        Positions follow the IPD-IMGT/HLA convention: the mature protein is
-        numbered from 1, the leader peptide from -1 backwards, and there is no
-        position 0.
-
-        :param allele: The allele (as stored) to get the amino acid from
-        :param position: The position to get the amino acid from
-        :return: The amino acid at the specified position
-        """
-
+    def _full_index(self, allele: str, position: int, *, full: bool = False) -> int:
+        """Translate a validated protein position to a full alignment index."""
         mature = self.seqs[allele]
         leader = self.leader_lengths[allele.split("*")[0]]
+        last = len(mature) + leader if full else len(mature)
 
         # bool is a subclass of int, but is not a position
         if isinstance(position, bool) or not isinstance(position, int):
@@ -175,16 +159,25 @@ class GENIE:
                 "positions must be integers"
             )
 
-        if position == 0 or position < -leader or position > len(mature):
+        if position == 0 or position < -leader or position > last:
             raise ValueError(
                 f"{allele}: position {position} is not valid; valid positions "
-                f"are -{leader}..-1 and 1..{len(mature)}"
+                f"are -{leader}..-1 and 1..{last}"
             )
 
         if position < 0:
-            return self.full_seqs[allele][leader + position]
+            return leader + position
+        return position - 1 if full else leader + position - 1
 
-        return mature[position - 1]
+    def _residue(self, allele: str, position: int):
+        return self.full_seqs[allele][self._full_index(allele, position)]
+
+    def _reference_gap(self, allele: str, position: int) -> bool:
+        """Gapped queries retain column numbers, but only reference sites score."""
+        if self.ungap:
+            return False
+        reference = config["refseq"][allele.split("*")[0]]
+        return self._residue(reference, position) == indels.GAP
 
     def getAA(self, allele: str, position: int):
         """
@@ -256,27 +249,12 @@ class GENIE:
         :return: The amino acid substring from the specified positions
         """
 
-        if start > stop:
+        allele = self._reduce(allele)
+        first = self._full_index(allele, start)
+        last = self._full_index(allele, stop)
+        if first > last:
             raise ValueError(f"start position {start} is after stop position {stop}")
-
-        if allele.count(":") > 1:
-            try:
-                allele = self.ard.redux(allele, "U2")
-            except AttributeError:
-                # add an ard object
-                self.ard = pyard.init(
-                    self.imgt_version, load_mac=self.load_mac, config=config["pyard"]
-                )
-                allele = self.ard.redux(allele, "U2")
-
-        # get the amino acid substring; there is no position 0 between -1 and 1
-        return "".join(
-            [
-                self._residue(allele, position)
-                for position in range(start, stop + 1)
-                if position != 0 or start == 0 or stop == 0
-            ]
-        )
+        return self.full_seqs[allele][first : last + 1]
 
     def getEpitope(self, allele: str, positions: list[int]):
         """
@@ -329,7 +307,7 @@ class GENIE:
             return False
 
         # an indel is not a substitution
-        if indels.GAP in (aa1, aa2):
+        if indels.GAP in (aa1, aa2) or self._reference_gap(allele1, position):
             return False
 
         # check if the amino acids are the same
@@ -368,6 +346,9 @@ class GENIE:
         aa2_donor = self.getAA(allele2donor, position)
         aa1_recip = self.getAA(allele1recip, position)
         aa2_recip = self.getAA(allele2recip, position)
+
+        if self._reference_gap(allele1donor, position):
+            return 0
 
         # a position that IPD-IMGT/HLA has not sequenced in any of the four
         # alleles cannot be scored, so report no mismatch rather than a
@@ -575,15 +556,15 @@ class GENIE:
         """
 
         if seqtype == "prot":
-            return dr.generate_incomplete_table(
-                self.db_connection, locus, seqtype, self.seqs, self.states
-            )
+            seqs, states = self.full_seqs, self.full_states
         elif seqtype == "nuc":
-            return dr.generate_incomplete_table(
-                self.db_connection, locus, seqtype, self.nuc_seqs, self.nuc_states
-            )
+            seqs, states = self.nuc_seqs, self.nuc_states
         else:
             print("Invalid sequence type specified")
+            return None
+        return dr.generate_coverage_table(
+            self.db_connection, locus, seqtype, seqs, states, complete=False
+        )
 
     def listCompletes(self, locus: str, seqtype: str = "prot"):
         """
@@ -595,15 +576,15 @@ class GENIE:
         """
 
         if seqtype == "prot":
-            return dr.generate_completed_table(
-                self.db_connection, locus, seqtype, self.seqs, self.states
-            )
+            seqs, states = self.full_seqs, self.full_states
         elif seqtype == "nuc":
-            return dr.generate_completed_table(
-                self.db_connection, locus, seqtype, self.nuc_seqs, self.nuc_states
-            )
+            seqs, states = self.nuc_seqs, self.nuc_states
         else:
             print("Invalid sequence type specified")
+            return None
+        return dr.generate_coverage_table(
+            self.db_connection, locus, seqtype, seqs, states, complete=True
+        )
 
     def listExtendeds(self, locus: str, seqtype: str = "prot"):
         """
@@ -616,11 +597,11 @@ class GENIE:
 
         if seqtype == "prot":
             return dr.generate_extended_table(
-                self.db_connection, locus, seqtype, self.ungap, self.seqs
+                self.db_connection, locus, seqtype, self.full_seqs
             )
         elif seqtype == "nuc":
             return dr.generate_extended_table(
-                self.db_connection, locus, seqtype, self.ungap, self.nuc_seqs
+                self.db_connection, locus, seqtype, self.nuc_seqs
             )
         else:
             print("Invalid sequence type specified")
