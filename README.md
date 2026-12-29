@@ -330,9 +330,9 @@ HGVS: positions are IPD-IMGT/HLA mature protein positions, a repeat is written
 event keeps the place IPD-IMGT/HLA aligned it to; `equivalent_first` and
 `equivalent_last` give the range of labels that describe the same protein.
 
-`isPositionMismatched`, `countAAMismatchesAllele` and `hlagenie-match` still
-count a deleted residue as a mismatch, so their totals can be higher than the
-number of substitutions listed here.
+`isPositionMismatched`, `countAAMismatches`, `countAAMismatchesAllele` and
+`hlagenie-match` count substitutions only. An inserted or deleted residue is
+never a mismatch.
 
 ## Unsequenced residues
 

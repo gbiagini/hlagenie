@@ -305,6 +305,9 @@ class GENIE:
         """
         Check if two alleles have a mismatch at a specified position
 
+        A gap in either allele is an indel, not an amino acid mismatch; use
+        compareAlleles to list indels.
+
         :param allele1: The first allele to check
         :param allele2: The second allele to check
         :param position: The position to check
@@ -322,6 +325,10 @@ class GENIE:
         # an absence of evidence, and counting it as a mismatch is what made
         # hlagenie-match report 70 mismatches between C*01:11 and C*01:02
         if self.isUnknown(allele1, position) or self.isUnknown(allele2, position):
+            return False
+
+        # an indel is not a substitution
+        if indels.GAP in (aa1, aa2):
             return False
 
         # check if the amino acids are the same
@@ -385,6 +392,10 @@ class GENIE:
         """
         Count the number of amino acid mismatches at a position bewteen donor and recipient
 
+        A gap is not an amino acid, so it is never a mismatch. A donor residue
+        is compared with the residues the recipient has at the position, and
+        with none there it is an indel rather than a mismatch.
+
         :param aa1_donor: The first amino acid of the donor to check
         :param aa2_donor: The second amino acid of the donor to check
         :param aa1_recip: The first amino acid of the recipient to check
@@ -393,13 +404,13 @@ class GENIE:
         """
 
         # count mismatches between donor and recipient
-        mm_count = 0
-        if (aa1_donor != aa1_recip) and (aa1_donor != aa2_recip):
-            mm_count += 1
-        if (aa2_donor != aa2_recip) and (aa2_donor != aa1_recip):
-            mm_count += 1
+        recip = {aa1_recip, aa2_recip} - {indels.GAP}
+        if not recip:
+            return 0
 
-        return mm_count
+        return sum(
+            aa != indels.GAP and aa not in recip for aa in (aa1_donor, aa2_donor)
+        )
 
     def _load_records(self, locus: str):
         """Every record of a locus as aligned, and the numbering of its columns"""

@@ -101,3 +101,27 @@ def test_nucleotide_positions(genie):
 def test_invalid_nucleotide_positions_raise(genie, position):
     with pytest.raises(ValueError, match="not valid"):
         genie.getNuc("X*01:01", position)
+
+
+def test_indels_are_not_mismatches(genie):
+    genie.seqs["X*03:01"] = "A-DE"
+    genie.states["X*03:01"] = "...."
+
+    # position 2 is C in X*01:01 and deleted in X*03:01
+    assert genie.isPositionMismatched("X*01:01", "X*03:01", 2) is False
+    assert genie.isPositionMismatched("X*03:01", "X*01:01", 2) is False
+
+
+@pytest.mark.parametrize(
+    ("donor", "recipient", "expected"),
+    [
+        ("CC", "--", 0),  # every difference is an indel
+        ("--", "CC", 0),
+        ("C-", "SS", 1),  # only the donor residue is compared
+        ("CC", "-C", 0),
+        ("CC", "-S", 2),  # still a substitution against the recipient's S
+        ("CS", "SS", 1),
+    ],
+)
+def test_count_ignores_gaps(genie, donor, recipient, expected):
+    assert genie.countAAMismatches(*donor, *recipient) == expected

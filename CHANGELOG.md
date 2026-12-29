@@ -24,6 +24,10 @@ longer treated as a gap, and imputed sequences are computed locally.
   as `nmdp-bioinformatics/py-ard#419`.
 - Mismatch counts ignore positions neither allele has sequenced.
   `hlagenie-match C*01:11 C*01:02` reports 1 mismatch, not 70.
+- Mismatch counts no longer include indels. A deleted residue counted as a
+  mismatch, and `hlagenie-match`, which reads the gapped alignment, also
+  counted each inserted residue: `DQB1*05:01` against `DQB1*05:292`, which
+  differ only by an insertion, gave 8 and now gives 0.
 - `listIncompletes` and `listCompletes` classify on what was sequenced. A
   plain deletion no longer makes an allele incomplete.
 - With `imputed=True`, sequences are computed by `hlagenie.impute` instead of
