@@ -1,7 +1,7 @@
 from .configs import config  # for configurations
 
 __author__ = "Giovanni Biagini"
-__version__ = "0.4.5"
+__version__ = "0.5.0"
 
 
 def init(
@@ -11,7 +11,7 @@ def init(
     cache_size: int = config["DEFAULT_CACHE_SIZE"],
     ungap: bool = True,
     imputed: bool = False,
-    imputation_method: str = "nearest",
+    imputation_method: str = "segment_knn",
 ):
     from .genie import GENIE
 

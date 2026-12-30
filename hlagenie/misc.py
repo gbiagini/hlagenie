@@ -64,6 +64,67 @@ def find_gaps(sequence: str):
     return gaps
 
 
+def remove_reference_gaps(sequence: str, ref_seq: str) -> str:
+    """
+    Remove the reference gap columns from an aligned sequence
+
+    Every reference gap column up to the last reference residue is dropped,
+    whatever the allele has there, so that position N of the result is
+    position N of the reference (IPD-IMGT/HLA numbering). Residues an allele
+    has inserted relative to the reference are not part of the result.
+
+    Columns after the last reference residue (a C-terminal extension) are
+    kept only where the allele has a residue.
+
+    :param sequence: aligned sequence of an allele
+    :param ref_seq: aligned reference sequence
+    :return: sequence without the reference gap columns
+    """
+
+    return "".join([sequence[i] for i in kept_columns(sequence, ref_seq)])
+
+
+def kept_columns(sequence: str, ref_seq: str) -> list[int]:
+    """Columns of an aligned sequence that survive :func:`remove_reference_gaps`
+
+    Kept separate so that a parallel string, such as the per-column state
+    mask, can be cut to the same columns with :func:`apply_columns`.
+
+    :param sequence: aligned sequence of an allele
+    :param ref_seq: aligned reference sequence
+    :return: list of column indices to keep, in order
+    """
+
+    if len(sequence) != len(ref_seq):
+        raise ValueError(
+            f"aligned sequence has {len(sequence)} columns, "
+            f"reference has {len(ref_seq)}"
+        )
+
+    # reference gap columns
+    gaps = set(find_gaps(ref_seq))
+
+    # number of columns up to and including the last reference residue
+    ref_end = len(ref_seq.rstrip("-"))
+
+    return [
+        i
+        for i, char in enumerate(sequence)
+        if ((i not in gaps) if i < ref_end else (char != "-"))
+    ]
+
+
+def apply_columns(string: str, columns: list[int]) -> str:
+    """Cut a per-column string down to the given columns
+
+    :param string: one character per alignment column
+    :param columns: column indices from :func:`kept_columns`
+    :return: the string restricted to those columns
+    """
+
+    return "".join([string[i] for i in columns])
+
+
 # get default database directory
 def get_default_db_directory():
     return pathlib.Path(tempfile.gettempdir()) / "hlagenie"

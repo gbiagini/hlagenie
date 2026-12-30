@@ -3,6 +3,7 @@ import argparse
 import sys
 import pyard
 import hlagenie
+from hlagenie.configs import config
 from hlagenie.misc import get_imgt_version
 
 if __name__ == "__main__":
@@ -59,7 +60,7 @@ if __name__ == "__main__":
 
     imgt_version = get_imgt_version(args.imgt_version)
 
-    ard = pyard.init(imgt_version)
+    ard = pyard.init(imgt_version, config=config["pyard"])
     genie = hlagenie.init(imgt_version, ungap=False)
 
     # check to see if allele1 was entered

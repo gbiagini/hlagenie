@@ -11,6 +11,9 @@ allele2 = "A*01:01"
 # set known position for testing
 position1 = 8
 
+# C*17:01 residues at positions 299-302 in alignments/C_prot.txt of release 3.51.0
+EXPECTED_C1701_299_302 = "VLGA"
+
 
 # test getAA function
 def test_getAA():
@@ -20,6 +23,32 @@ def test_getAA():
     assert aa_mm.getAA(allele2, 44) == "K"
     assert aa_mm.getAA(allele1, 45) == "M"
     assert aa_mm.getAA(allele2, 45) == "M"
+
+
+# test leader peptide (negative) positions
+def test_getAA_leader():
+    assert aa_mm.getAA(allele2, -1) == "A"
+    assert aa_mm.getAA(allele2, -24) == "M"
+    assert aa_mm.getPeptide(allele2, -2, 3) == "WAGSH"
+    with pytest.raises(ValueError):
+        aa_mm.getAA(allele2, 0)
+    with pytest.raises(ValueError):
+        aa_mm.getAA(allele2, -25)
+
+
+# test that positions after an insertion keep IPD-IMGT/HLA numbering
+# C*17:01 has six residues inserted after position 300
+def test_getAA_after_insertion():
+    assert aa_mm.getPeptide("C*17:01", 299, 302) == EXPECTED_C1701_299_302
+    assert len(aa_mm.seqs["C*17:01"]) == len(aa_mm.seqs["C*01:02"])
+
+
+# test that alleles are not renamed to another allele in the same P group
+# (py-ard ping mode turns C*01:11 into C*01:02 and DQB1*05:43:01 into DQB1*05:03)
+def test_no_ping_reduction():
+    assert "C*01:11" in aa_mm.seqs
+    assert aa_mm.getAA("DQB1*05:43:01", 126) == "H"
+    assert aa_mm.getAA("DQB1*05:03", 126) == "Q"
 
 
 # test getPeptide function

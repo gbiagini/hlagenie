@@ -93,12 +93,32 @@ genie.nuc_seqs # full nucleotide sequences
 
 To get a given amino acid (or nucleotide) position from a given HLA allele, you can use the `getAA` or `getNuc` functions. These functions are 1-indexed to match standard IMGT/HLA database nomenclature.
 
-For this and following functions, if a three- or four-field allele name is passed, a call is made to `py-ard` to reduce to the two-field level.
+For this and following functions, if a three- or four-field allele name is passed, a call is made to `py-ard` to reduce to the two-field level. `py-ard` ping mode is turned off, so an allele is never renamed to another allele in its P group.
+
+`getNuc` is the exception. Alleles that share a two-field name can differ in nucleotide sequence, so it looks up a full name as it is. A shorter name stands for the first allele under it: `A*01:01` means `A*01:01:01:01`.
 
 ```python
 genie.getAA("A*01:01",1) # returns "G"
 genie.getNuc("A*01:01",1) # returns "A"
 ```
+
+Amino acid positions follow the IPD-IMGT/HLA convention:
+
+- The mature protein is numbered from 1.
+- The leader peptide is numbered with negative positions. Position -1 is the last leader residue.
+- There is no position 0.
+- Residues that an allele has inserted relative to the locus reference sequence do not have a position and are not returned. Positions after an insertion keep their IPD-IMGT/HLA numbers.
+- Residues of a C-terminal extension are numbered on from the last reference position.
+
+```python
+genie.getAA("A*01:01",-1) # returns "A", the last residue of the leader peptide
+genie.getAA("A*01:01",-24) # returns "M", the first residue of the leader peptide
+genie.getAA("A*01:01",0) # raises ValueError
+```
+
+Position 0, a position before the start of the leader peptide, and a position past the end of the allele raise a `ValueError`. Nucleotide positions start at 1; `getNuc` raises a `ValueError` for any other position.
+
+These rules apply to the default ungapped sequences. With `ungap = False`, positions count alignment columns from the start of the mature protein.
 
 #### Retrieve amino acid substring from mature protein sequence
 
@@ -106,6 +126,7 @@ To get a given amino acid substring from a given HLA allele, you can use the `ge
 
 ```python
 genie.getPeptide("A*01:01",1,10) # returns "GSHSMRYFFT"
+genie.getPeptide("A*01:01",-2,3) # returns "WAGSH" (leader positions -2 and -1, then mature positions 1 to 3)
 ```
 
 #### Retrieve epitope from mature protein sequence
@@ -255,6 +276,139 @@ Alternatively, you can use the `--ard` or `--xrd` flags to get the mismatches be
 hlagenie-match --recip-geno "A*01:01+A*01:02" --donor-geno "A*02:01+A*01:02" --ard # returns 24
 hlagenie-match --recip-geno "A*01:01+A*01:02" --donor-geno "A*02:01+A*01:02" --xrd # returns 29
 ```
+
+## Insertions and deletions
+
+`compareAlleles` lists the differences between two alleles of one locus.
+Substitutions and indels are separate lists, both numbered on the locus
+reference sequence, so an indel never shifts a later position.
+
+```python
+result = genie.compareAlleles("C*04:82", "C*17:01")
+
+result.record1, result.record2  # ("C*04:82:01", "C*17:01:01:02")
+[s.label for s in result.substitutions][-3:]  # ["V306A", "M308I", "C309H"]
+[(i.allele1, i.allele2) for i in result.indels]
+# [("C:300_301insAVL", "C:300_301insAVLAVL")]
+```
+
+- A two- or three-field name stands for the first allele under it in the
+  alignment file. A full name is compared exactly. This matters because
+  records that share a two-field name can differ by an indel, as
+  `DQB1*05:03:01:01` and `DQB1*05:03:01:03` do.
+- Each side of an indel is described against the locus reference: a label,
+  `=` for the reference form, `?` for not sequenced, or `ended` where the
+  protein stops earlier.
+- `undetermined_indels`, `unsequenced1` and `unsequenced2` list what could not
+  be compared. `ends1` and `ends2` give the first position missing from a
+  protein that stops early.
+- With `imputed=True` the inferred sequence is compared as well. Every
+  substitution and indel that rests on it has `imputed` set, and `imputed1` and
+  `imputed2` list the inferred positions. An allele with an expression suffix
+  is never imputed, so its gaps in coverage are still listed as unsequenced.
+
+The sequences are saved in the cache database the first time a locus is used,
+and read back after that. The database lives in the system temporary folder,
+which the system may clear; pass `data_dir` to `init` to keep it.
+
+`listIndels` lists every indel of a locus with the records that carry it, and
+can write the list as CSV.
+
+```python
+genie.listIndels("DQB1", "indels_DQB1.csv")
+```
+
+| Label | Meaning |
+|---|---|
+| `C:300_301insAVLAVL` | AVLAVL inserted between positions 300 and 301 |
+| `DQA1:G56del` | reference residue G56 deleted |
+| `A:-24_-22del` | positions -24 to -22 deleted |
+| `B:338extACKA` | ACKA added after the last reference position, 338 |
+| `DQB1:226_227insPQGPPPAX` | `X` is an inserted residue that was not sequenced |
+
+The wording follows HGVS protein nomenclature, but the labels are not valid
+HGVS: positions are IPD-IMGT/HLA mature protein positions, a repeat is written
+`ins` rather than `dup`, and an insertion beside a deletion is two events. An
+event keeps the place IPD-IMGT/HLA aligned it to; `equivalent_first` and
+`equivalent_last` give the range of labels that describe the same protein.
+
+`isPositionMismatched`, `countAAMismatchesAllele` and `hlagenie-match`
+score substitutions at reference positions. In gapped mode this excludes
+reference-gap columns even when both alleles carry different inserted
+residues. The lower-level `countAAMismatches` takes four residue characters
+and ignores gaps. It has no alignment or coverage information.
+
+## Unsequenced residues
+
+IPD-IMGT/HLA marks unsequenced columns with `*`. HLAGenie displays these
+as gaps and stores the coverage state separately. Use `isUnknown` to
+distinguish an unsequenced residue from a known deletion. It uses the
+same position numbering as `getAA`, including negative leader positions.
+
+```python
+genie.isUnknown("C*01:11", 1)  # True
+genie.isUnknown("C*01:02", 1)  # False
+```
+
+Pair and genotype mismatch counts skip a site if any participating
+allele has an unknown, absent or inferred residue there. For example,
+`hlagenie-match -i 3660 --allele1 'C*01:11' --allele2 'C*01:02'`
+reports one substitution among the observed mature positions.
+
+`listCompletes` and `listIncompletes` classify unsuffixed alleles over all
+reference positions, including the protein leader. A known deletion counts
+as observed. Insertions and padding after the reference end do not affect
+coverage. `listExtendeds` requires a residue beyond the last reference
+position. Both alignment modes use the same rules.
+
+## Imputed sequences
+
+With `imputed=True`, HLAGenie infers the unsequenced residues from the other
+alleles at the locus. It computes them itself; it no longer downloads
+precomputed files.
+
+```python
+genie = hlagenie.init("3660", imputed=True)
+```
+
+Four rules hold for every method:
+
+- a sequenced residue is never altered,
+- a column the allele does not have is never filled,
+- an allele with an expression suffix (N, L, S, C, A or Q) is not imputed, so
+  its unsequenced columns stay unknown, and
+- no allele is dropped.
+
+Every filled column is flagged, so `isUnknown` still returns `True` for an
+imputed residue and mismatch counts stay honest. Each one also carries a
+confidence in `[0, 1]`.
+
+`imputation_method` is one of `nearest`, `nearest10`, `nearest10_weighted`
+or `segment_knn` (the default). The first three methods are based on
+`gbiagini/hla-imputed-sequences`. The weighted method here uses closeness
+(1 minus distance, with a small positive floor) so closer donors contribute
+more. `segment_knn` picks donors separately for each unsequenced block,
+weights them by a kernel on sequence distance and gives more weight to
+donors sharing the allele's first field.
+
+Scored against residues that release 3.66.0 has since sequenced, imputing
+3.40.0 and 3.53.0 (258,037 residues, 1,933 two-field allele clusters):
+
+| Method | Accuracy |
+|---|---|
+| `segment_knn` | 99.891% |
+| `nearest10_weighted` | 99.884% |
+| `nearest10` | 99.883% |
+| `nearest` | 99.830% |
+| family consensus (baseline) | 99.751% |
+| copy the reference (baseline) | 96.38% |
+
+`segment_knn` beats `nearest` by 0.061 percentage points (95% CI 0.043 to
+0.082) and the family consensus by 0.140 (95% CI 0.110 to 0.173), on a
+bootstrap clustered by two-field allele. Against `nearest10` the difference
+is 0.009 percentage points (95% CI -0.001 to 0.019), which is not a
+meaningful gap: choose `segment_knn` for its calibrated confidence rather
+than for its accuracy.
 
 ## Feature requests
 
